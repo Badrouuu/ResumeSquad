@@ -250,7 +250,8 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
 {{
   "tailoredTitle": "Titre exact adapté au poste (ex: Computer Vision & Edge AI Engineer Intern)",
   "tailoredSummary": "Résumé professionnel percutant de 2-3 phrases aligné sur les mots-clés exacts de l'offre (mentionner EILCO final-year AI engineering student, CPGE TSI, TOEIC 905/990 C1, availability March 2027 6-month internship).",
-  "topProjectNames": ["Nom exact projet 1", "Nom exact projet 2", "Nom exact projet 3"]
+  "topProjectNames": ["Nom exact projet 1", "Nom exact projet 2", "Nom exact projet 3"],
+  "skillsPriority": ["ai", "languages", "backend"]
 }}"""
 
         raw_json = self._call_gemini(prompt, json_mode=True, temperature=0.2)
@@ -275,6 +276,14 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
                             ordered.append(p)
                     if ordered:
                         fallback["projects"] = ordered[:3]
+                prio = parsed.get("skillsPriority", [])
+                if isinstance(prio, list):
+                    valid_buckets = [b for b in prio if b in ("ai", "languages", "backend")]
+                    for b in ("ai", "languages", "backend"):
+                        if b not in valid_buckets:
+                            valid_buckets.append(b)
+                    fallback["skillsPriority"] = valid_buckets[:3]
+                print(f"   🧬 [CV Sur-Mesure] Titre: {fallback['tailoredTitle']} | Ordre skills: {fallback.get('skillsPriority')} | Top1: {fallback['projects'][0]['name'][:32]}")
             return fallback
         except Exception:
             return fallback
@@ -407,16 +416,20 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
 
         if is_se:
             selected = [all_projects[1], all_projects[3], all_projects[0]]
+            skills_prio = ["backend", "languages", "ai"]
         elif is_data:
             selected = [all_projects[2], all_projects[1], all_projects[0]]
+            skills_prio = ["languages", "ai", "backend"]
         else:
             selected = [all_projects[0], all_projects[1], all_projects[2]]
+            skills_prio = ["ai", "languages", "backend"]
 
         return {
             "tailoredTitle": t_title,
             "tailoredSummary": t_summary,
             "allProjects": all_projects,
             "projects": selected,
+            "skillsPriority": skills_prio,
         }
 
     def export_tailored_cv_pdf(
@@ -497,15 +510,28 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
         elements.append(Paragraph("COMPÉTENCES TECHNIQUES" if is_fr else "TECHNICAL SKILLS", sec_st))
         elements.append(HRFlowable(width="100%", thickness=0.6, color=line_col, spaceBefore=0, spaceAfter=3))
         if is_fr:
-            elements.append(Paragraph("<b>IA &amp; Machine Learning :</b> PyTorch, TensorFlow Lite, Hugging Face, Computer Vision (OpenCV, OCR), RAG Pipelines, LLM Orchestration, Word2Vec / Gensim, Scikit-learn", skill_st))
-            elements.append(Paragraph("<b>Langages &amp; Data :</b> Python, C#, TypeScript, SQL (PostgreSQL, SQLite), Dart, Bash, Pandas, NumPy", skill_st))
-            elements.append(Paragraph("<b>Backend, Cloud &amp; DevOps :</b> FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Next.js 15, Git, CI/CD, Linux/WSL2", skill_st))
-            elements.append(Paragraph("<b>Langues :</b> Français (Langue maternelle), Anglais (Courant C1 — TOEIC 905/990 certifié)", skill_st))
+            skill_map = {
+                "ai": "<b>IA &amp; Machine Learning :</b> PyTorch, TensorFlow Lite, Hugging Face, Computer Vision (OpenCV, OCR), RAG Pipelines, LLM Orchestration, Word2Vec / Gensim, Scikit-learn",
+                "languages": "<b>Langages &amp; Data :</b> Python, C#, TypeScript, SQL (PostgreSQL, SQLite), Dart, Bash, Pandas, NumPy",
+                "backend": "<b>Backend, Cloud &amp; DevOps :</b> FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Next.js 15, Git, CI/CD, Linux/WSL2",
+            }
+            lang_line = "<b>Langues :</b> Français (Langue maternelle), Anglais (Courant C1 — TOEIC 905/990 certifié)"
         else:
-            elements.append(Paragraph("<b>AI &amp; Machine Learning:</b> PyTorch, TensorFlow Lite, Hugging Face, Computer Vision (OpenCV, ML Kit OCR), RAG Pipelines, LLM Orchestration, Word2Vec / Gensim, Scikit-learn", skill_st))
-            elements.append(Paragraph("<b>Languages &amp; Data:</b> Python, C#, TypeScript, SQL (PostgreSQL, SQLite), Dart, Bash, Pandas, NumPy", skill_st))
-            elements.append(Paragraph("<b>Backend, Cloud &amp; DevOps:</b> FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Next.js 15, Git, CI/CD, Linux/WSL2", skill_st))
-            elements.append(Paragraph("<b>Languages:</b> English (Fluent C1 — Certified TOEIC 905/990), French (Native)", skill_st))
+            skill_map = {
+                "ai": "<b>AI &amp; Machine Learning:</b> PyTorch, TensorFlow Lite, Hugging Face, Computer Vision (OpenCV, ML Kit OCR), RAG Pipelines, LLM Orchestration, Word2Vec / Gensim, Scikit-learn",
+                "languages": "<b>Languages &amp; Data:</b> Python, C#, TypeScript, SQL (PostgreSQL, SQLite), Dart, Bash, Pandas, NumPy",
+                "backend": "<b>Backend, Cloud &amp; DevOps:</b> FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Next.js 15, Git, CI/CD, Linux/WSL2",
+            }
+            lang_line = "<b>Languages:</b> English (Fluent C1 — Certified TOEIC 905/990), French (Native)"
+
+        prio = cv_data.get("skillsPriority") or ["ai", "languages", "backend"]
+        for bucket in prio:
+            if bucket in skill_map:
+                elements.append(Paragraph(skill_map[bucket], skill_st))
+        for bucket in ("ai", "languages", "backend"):
+            if bucket not in prio:
+                elements.append(Paragraph(skill_map[bucket], skill_st))
+        elements.append(Paragraph(lang_line, skill_st))
 
         # --- EXPÉRIENCE PROFESSIONNELLE ---
         elements.append(Paragraph("EXPÉRIENCE PROFESSIONNELLE" if is_fr else "PROFESSIONAL EXPERIENCE", sec_st))

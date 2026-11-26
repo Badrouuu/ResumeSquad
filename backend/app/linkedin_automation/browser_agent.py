@@ -11,6 +11,7 @@ Fonctionnalités :
 """
 
 import os
+import re
 import sys
 import json
 import time
@@ -1219,6 +1220,56 @@ class LinkedInBrowserAgent:
             print(f"ℹ️ [Externe] Détection URL via popup : {e}")
         return None
 
+    @staticmethod
+    def _cv_matches_text(expected_filename: str, ui_text: str) -> bool:
+        """
+        Vérifie si le texte UI LinkedIn correspond exactement au CV attendu
+        (en tenant compte du préfixe commun CV_Badroudine_Bacar_ et des troncatures '...').
+        """
+        stem = os.path.splitext(os.path.basename(expected_filename or ""))[0].lower().strip()
+        if not stem:
+            return True
+        ui = (ui_text or "").lower()
+
+        if re.search(re.escape(stem) + r"(?:\.pdf|[^a-z0-9_-]|$)", ui):
+            return True
+
+        # Gestion des noms longs tronqués par LinkedIn (ex: cv_badroudine_bacar_chapters_g...)
+        for tok in re.findall(r"([a-z0-9_-]{22,})(?:\.\.\.|…)", ui):
+            if stem.startswith(tok):
+                return True
+        return False
+
+    def _select_cv_card(self, container, expected_cv_base: str) -> bool:
+        """Sélectionne explicitement la carte/radio correspondant au CV cible dans la modale."""
+        if not expected_cv_base:
+            return False
+        try:
+            cards = container.locator(
+                ".jobs-document-upload-redesign-card__container, div[class*='document-upload'], label, fieldset div"
+            ).all()
+            for card in cards:
+                try:
+                    inputs = card.locator("input[type='radio'], input[type='checkbox']")
+                    if inputs.count() != 1:
+                        continue
+                    ctxt = (card.inner_text() or "").lower()
+                    if self._cv_matches_text(expected_cv_base, ctxt):
+                        r_btn = inputs.first
+                        if not r_btn.is_checked():
+                            card.click(force=True, timeout=2000)
+                            try:
+                                r_btn.check(force=True)
+                            except Exception:
+                                pass
+                        print(f"      ✅ CV cible vérifié & sélectionné : {expected_cv_base}")
+                        return True
+                except Exception:
+                    continue
+        except Exception:
+            pass
+        return False
+
     def submit_easy_apply(
         self,
         job_info: Dict[str, Any],
@@ -1365,28 +1416,35 @@ class LinkedInBrowserAgent:
             if not file_inputs:
                 file_inputs = self.page.locator("dialog input[type='file'], .artdeco-modal input[type='file'], input[type='file']").all()
             expected_cv_base = os.path.basename(cv_pdf_path) if cv_pdf_path else ""
+            cv_handled_via_fc = False
 
-            # Fallback FileChooser si LinkedIn masque l'<input type='file'> derrière un bouton 'Importer un CV' / 'Upload resume'
-            if not file_inputs and cv_pdf_path and os.path.exists(cv_pdf_path):
+            def _try_upload_via_filechooser(target_path: str) -> bool:
+                t_base_local = os.path.basename(target_path)
                 try:
                     m_txt_low = (modal or self.page).inner_text().lower()
-                    t_base = os.path.basename(cv_pdf_path)
-                    t_prefix = t_base[:20].lower()
-                    if any(w in m_txt_low for w in ("resume", "importer un cv", "upload resume", "téléversez", "cv")) and t_prefix not in m_txt_low:
+                    if self._cv_matches_text(t_base_local, m_txt_low):
+                        return True
+                    if any(w in m_txt_low for w in ("resume", "importer un cv", "upload resume", "téléversez", "cv", "lebenslauf")):
                         up_btn = (modal or self.page).locator(
                             "button:has-text('Importer un CV'), label:has-text('Importer un CV'), button:has-text('Upload resume'), label:has-text('Upload resume'), button[aria-label*='resume' i], button[aria-label*='cv' i]"
                         ).first
                         if up_btn.count() > 0 and up_btn.is_visible():
                             with self.page.expect_file_chooser(timeout=4000) as fc_info:
                                 up_btn.click(timeout=3000)
-                            fc_info.value.set_files(cv_pdf_path)
-                            print(f"      📎 Upload via FileChooser : {t_base}...")
-                            for _ in range(12):
+                            fc_info.value.set_files(target_path)
+                            print(f"      📎 Upload via FileChooser : {t_base_local}...")
+                            for _ in range(16):
                                 time.sleep(0.5)
-                                if t_prefix in (modal or self.page).inner_text().lower():
-                                    break
+                                if self._cv_matches_text(t_base_local, (modal or self.page).inner_text()):
+                                    self._select_cv_card(modal or self.page, t_base_local)
+                                    return True
                 except Exception:
                     pass
+                return False
+
+            # Fallback FileChooser si LinkedIn masque l'<input type='file'> derrière un bouton 'Importer un CV' / 'Upload resume'
+            if not file_inputs and cv_pdf_path and os.path.exists(cv_pdf_path):
+                cv_handled_via_fc = _try_upload_via_filechooser(cv_pdf_path)
 
             for f_in in file_inputs:
                 try:
@@ -1400,50 +1458,34 @@ class LinkedInBrowserAgent:
                         target_file = cv_pdf_path if (cv_pdf_path and os.path.exists(cv_pdf_path)) else cover_letter_pdf_path
 
                     if target_file and os.path.exists(target_file):
+                        if target_file == cv_pdf_path and cv_handled_via_fc:
+                            continue
                         t_base = os.path.basename(target_file)
-                        t_prefix = t_base[:20].lower()
-                        # Ne ré-uploade pas si ce CV exact est déjà présent et coché dans la modale
                         already_present = False
                         try:
-                            modal_txt = (modal or self.page).inner_text().lower()
-                            if t_prefix in modal_txt:
-                                already_present = True
+                            modal_txt = (modal or self.page).inner_text()
+                            already_present = self._cv_matches_text(t_base, modal_txt)
                         except Exception:
                             pass
 
                         if not already_present:
                             f_in.set_input_files(target_file)
                             print(f"      📎 Upload du PDF en cours : {t_base}...")
-                            # Attente active jusqu'à 6s que LinkedIn affiche la nouvelle carte PDF
-                            for _ in range(12):
+                            # Attente active jusqu'à 8s que LinkedIn affiche la nouvelle carte PDF
+                            for _ in range(16):
                                 time.sleep(0.5)
                                 try:
-                                    if t_prefix in (modal or self.page).inner_text().lower():
+                                    if self._cv_matches_text(t_base, (modal or self.page).inner_text()):
+                                        already_present = True
                                         break
                                 except Exception:
                                     pass
+                            if not already_present and target_file == cv_pdf_path:
+                                _try_upload_via_filechooser(target_file)
 
                         # Sélection explicite du bouton radio correspondant au CV cible
-                        if target_file == cv_pdf_path and t_prefix:
-                            try:
-                                cards = (modal or self.page).locator(
-                                    ".jobs-document-upload-redesign-card__container, div[class*='document-upload'], label, fieldset div"
-                                ).all()
-                                for card in cards:
-                                    try:
-                                        ctxt = (card.inner_text() or "").lower()
-                                        if t_prefix in ctxt:
-                                            r_btn = card.locator("input[type='radio'], input[type='checkbox']").first
-                                            if r_btn.count() > 0:
-                                                if not r_btn.is_checked():
-                                                    card.click(force=True, timeout=2000)
-                                                    r_btn.check(force=True)
-                                                print(f"      ✅ CV cible vérifié & sélectionné : {t_base}")
-                                                break
-                                    except Exception:
-                                        continue
-                            except Exception:
-                                pass
+                        if target_file == cv_pdf_path:
+                            self._select_cv_card(modal or self.page, t_base)
                         self.human_delay(0.8, 1.5)
                 except Exception as up_err:
                     print(f"      ⚠️ Note upload: {up_err}")
@@ -1650,7 +1692,6 @@ class LinkedInBrowserAgent:
             if submit_btn.is_visible():
                 # Garde-fou anti-erreur CV : vérifier sur les radios ET sur le texte de l'écran Récapitulatif (4/4)
                 if expected_cv_base:
-                    expected_prefix = expected_cv_base[:18].lower()
                     wrong_cv_detected = ""
                     try:
                         checked_radios = (modal or self.page).locator("input[type='radio']:checked").all()
@@ -1660,15 +1701,14 @@ class LinkedInBrowserAgent:
                                 c_txt = (cr.locator("xpath=ancestor::div[contains(@class,'document-upload') or contains(@class,'jobs-document')][1]").inner_text() or "").lower()
                             except Exception:
                                 pass
-                            if "cv_badroudine_bacar_" in c_txt and expected_prefix not in c_txt:
+                            if "cv_badroudine_bacar_" in c_txt and not self._cv_matches_text(expected_cv_base, c_txt):
                                 wrong_cv_detected = c_txt.splitlines()[0][:45]
                                 break
 
                         if not wrong_cv_detected:
-                            import re as _re_cv
                             review_txt = (modal or self.page).inner_text().lower()
-                            cv_mentions = _re_cv.findall(r"cv_badroudine_bacar_[a-z0-9_]+", review_txt)
-                            if cv_mentions and expected_prefix not in review_txt:
+                            cv_mentions = re.findall(r"cv_badroudine_bacar_[a-z0-9_-]+", review_txt)
+                            if cv_mentions and not self._cv_matches_text(expected_cv_base, review_txt):
                                 wrong_cv_detected = cv_mentions[0]
                     except Exception:
                         pass
