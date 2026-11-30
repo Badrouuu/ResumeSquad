@@ -202,6 +202,316 @@ class GeminiCoverLetterGenerator:
         return None
 
     # =========================================================================
+    # PIPELINE TWO-STAGE : GATEKEEPER STRICT + CV STATELESS & RÉPONSES
+    # =========================================================================
+
+    @staticmethod
+    def _sanitize_stage2_output(
+        parsed: Dict[str, Any],
+        company: str,
+        job_title: str,
+        language: str,
+        previous_companies: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Garantit de façon déterministe :
+        - Isolation stateless (aucune fuite d'une entreprise précédente)
+        - Présence du nom exact de target_company dans professional_summary
+        - Absence du nom du candidat dans target_role_subtitle
+        - Suppression des tirets cadratins ('—') et des buzzwords robotiques
+        """
+        comp = (company or "").strip()
+        is_fr = language == "fr"
+
+        # 1. Nettoyage du sous-titre (interdiction de répéter 'Badroudine Bacar')
+        raw_sub = str(parsed.get("target_role_subtitle") or job_title or "AI & Machine Learning Engineer Intern").strip()
+        raw_sub = re.sub(r"\bbadroudine\s+bacar\b[\s:\-\u2014\u2013|]*", "", raw_sub, flags=re.IGNORECASE).strip(" -|—–:")
+        if not raw_sub:
+            raw_sub = "AI & Machine Learning Engineer Intern"
+        subtitle = raw_sub[:110]
+
+        # 2. Nettoyage du résumé (sans em-dash ni buzzwords robotiques)
+        raw_sum = str(parsed.get("professional_summary") or "").strip()
+        raw_sum = raw_sum.replace("—", ", ").replace("–", "-")
+        raw_sum = re.sub(r"\s{2,}", " ", raw_sum)
+        banned_buzzwords = [
+            r"\bpassionate\b", r"\bdynamic\b", r"\bsynergy\b", r"\bcutting[\s-]edge\b",
+            r"\baccomplished\b", r"\bleveraged\b", r"\bdelve\b", r"\bproven expertise\b",
+        ]
+        for bw in banned_buzzwords:
+            raw_sum = re.sub(bw, "", raw_sum, flags=re.IGNORECASE)
+        raw_sum = re.sub(r"\s+([,.;:])", r"\1", raw_sum)
+        raw_sum = re.sub(r"\s{2,}", " ", raw_sum).strip()
+
+        # 3. Contrôle anti-contamination stateless (fuite d'une entreprise précédente)
+        leaked = False
+        if previous_companies and raw_sum:
+            sum_low = raw_sum.lower()
+            comp_low = comp.lower()
+            for prev in previous_companies:
+                p_clean = (prev or "").strip().lower()
+                if len(p_clean) >= 4 and p_clean != comp_low and p_clean not in comp_low and p_clean in sum_low:
+                    leaked = True
+                    break
+
+        if not raw_sum or leaked:
+            if is_fr:
+                raw_sum = (
+                    f"Élève-ingénieur en dernière année à l'EILCO (parcours IA, issu de CPGE TSI, TOEIC 905/990 C1), "
+                    f"disponible dès mars 2027 pour un stage de 6 mois chez {comp}. "
+                    f"Expérience concrète en pipelines LLM/RAG, vision par ordinateur embarquée et architectures backend Python/C#/Docker."
+                )
+            else:
+                raw_sum = (
+                    f"Final-year Computer Engineering student majoring in AI at EILCO (CPGE TSI background, TOEIC 905/990 C1), "
+                    f"seeking a 6-month end-of-studies internship starting March 2027 at {comp}. "
+                    f"Hands-on experience building LLM/RAG pipelines, on-device Computer Vision, and scalable FastAPI/.NET/Docker backends."
+                )
+        elif comp and comp.lower() not in raw_sum.lower():
+            # Injection propre du nom exact de l'entreprise cible
+            if is_fr:
+                raw_sum = raw_sum.rstrip(".") + f", pour contribuer aux projets techniques de {comp}."
+            else:
+                raw_sum = raw_sum.rstrip(".") + f", ready to contribute to engineering initiatives at {comp}."
+
+        # 4. Normalisation des compétences mises en avant et réponses standardisées
+        hl_skills = parsed.get("highlighted_skills_order")
+        if not isinstance(hl_skills, list):
+            hl_skills = []
+        hl_skills = [str(s).strip() for s in hl_skills if str(s).strip()][:15]
+
+        ans = parsed.get("custom_application_answers")
+        if not isinstance(ans, dict):
+            ans = {}
+        availability = str(ans.get("availability") or "Available full-time starting March 2027 for a 6-month end-of-studies internship (Master's thesis / PFE).").replace("—", "-")
+        visa_status = str(ans.get("visa_status") or "French / EU citizen - full right to work across the EU/EEA without visa sponsorship.").replace("—", "-")
+
+        return {
+            "target_company": comp,
+            "target_role_subtitle": subtitle,
+            "professional_summary": raw_sum,
+            "highlighted_skills_order": hl_skills,
+            "custom_application_answers": {
+                "availability": availability,
+                "visa_status": visa_status,
+            },
+        }
+
+    def evaluate_and_tailor_job(
+        self,
+        job_description: str,
+        job_title: str,
+        company: str,
+        language: str = "en",
+        is_easy_apply: bool = True,
+        applicant_count: Optional[int] = None,
+        posted_age_hours: Optional[float] = None,
+        previous_companies: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
+        """
+        Exécute le pipeline strict Two-Stage en un seul appel Gemini JSON :
+        - STAGE 1 : Gatekeeper Filter (6 règles éliminatoires)
+        - STAGE 2 : Génération stateless du CV adapté et des réponses standardisées
+        """
+        lang_code = "fr" if language == "fr" else "en"
+        fallback = self._fallback_cv_data(job_description, job_title, company, lang_code)
+
+        if not self.api_key:
+            sanitized = self._sanitize_stage2_output(
+                {
+                    "target_role_subtitle": fallback["tailoredTitle"],
+                    "professional_summary": fallback["tailoredSummary"],
+                    "highlighted_skills_order": [],
+                },
+                company=company,
+                job_title=job_title,
+                language=lang_code,
+                previous_companies=previous_companies,
+            )
+            fallback.update(sanitized)
+            fallback["decision"] = "PASS"
+            fallback["rejection_reason"] = None
+            fallback["priority_score"] = 6
+            fallback["tailoredTitle"] = sanitized["target_role_subtitle"]
+            fallback["tailoredSummary"] = sanitized["professional_summary"]
+            return fallback
+
+        lang_instruction = (
+            "Write `target_role_subtitle` and `professional_summary` in crisp engineering FRENCH."
+            if lang_code == "fr"
+            else "Write `target_role_subtitle` and `professional_summary` ENTIRELY in crisp, fluent engineering ENGLISH."
+        )
+
+        app_count_str = str(applicant_count) if applicant_count is not None else "unknown"
+        age_str = f"{posted_age_hours:.1f}" if posted_age_hours is not None else "unknown"
+
+        prompt = f"""You are an autonomous Technical Recruiter & AI Application Agent acting on behalf of Badroudine Bacar, a final-year Computer Science & Artificial Intelligence engineering student (ING3 / MSc equivalent, graduating 2027) at EILCO (France).
+
+Your mission is to execute a strict two-stage pipeline for this scraped job listing:
+STAGE 1: STRICT GATEKEEPER FILTER (Pass/Fail)
+STAGE 2: STATELESS TAILORED CV GENERATION (Only if Stage 1 = PASS)
+
+====================================================================
+STAGE 1: STRICT GATEKEEPER FILTER (EVALUATE BEFORE ANY APPLICATION)
+====================================================================
+Immediately REJECT ("decision": "REJECT") if the job listing triggers ANY of these red flags:
+1. Unpaid / Exploitative Terms: Any mention of "unpaid", "no financial compensation", "volunteer", "expenses only", or multi-month unpaid part-time pre-periods (e.g., Gaddr-style arrangements). A 5-6 month full-time Master's internship MUST be paid.
+2. Paid Placement Agencies / Talent Brokers: Any study-abroad or internship agency charging candidate fees or packages (e.g., "placement support programme", "Basic Package", "All-Inclusive Package", Bali Interns) or not hiring directly for its own engineering team.
+3. Incompatible Duration or Start Date:
+   - Duration strictly under 5 months (e.g., 3-month summer internships, unless explicitly extendable to 6 months) OR strictly 12+ months (e.g., 1-year graduate traineeships).
+   - Start date strictly before February 2027 (e.g., immediate start, January 2027) or after April 2027. Target window: February-March 2027 for 5 to 6 months. (If duration or start date is NOT explicitly stated in the listing, do NOT reject on this rule.)
+4. Non-Technical / Pseudo-AI Roles: Roles focused on HR/recruiting, sales, marketing, purely non-technical consulting, training material creation, or no-code tool administration without software/ML engineering responsibilities.
+5. Mandatory Local Language Fluency: Any requirement for fluency/C1/native proficiency in German, Dutch, Spanish, Finnish, Polish, or local languages other than English or French.
+6. Saturated Old Easy Apply Listings: If is_easy_apply == true AND applicant_count >= 100 AND posted_age_hours > 96, REJECT.
+   - EXCEPTION: Do NOT reject 100+ applicants if posted_age_hours <= 48 OR if is_easy_apply == false (external ATS such as Workday, Greenhouse, Lever, Ashby, SmartRecruiters).
+
+====================================================================
+STAGE 2: STATELESS CV & ANSWER GENERATION (ONLY IF DECISION == "PASS")
+====================================================================
+CRITICAL STATELESSNESS RULE:
+- Treat this job evaluation as a 100% isolated session. NEVER carry over company names, job titles, or summary sentences from any other job.
+- Verify that the target company name inside `professional_summary` matches "{company}" 100%.
+
+CANDIDATE GROUND TRUTH (DO NOT HALLUCINATE FACTS):
+- Full Name: Badroudine Bacar
+- Education: Master of Science in Computer Engineering - Major in Artificial Intelligence (2024-2027), EILCO Graduate School of Engineering, Calais, France | Preparatory Classes CPGE TSI (2022-2024), Lycee Antonin Artaud, Marseille, France.
+- Languages: French (Native), English (C1 - TOEIC 905/990).
+- Core Technical Stack: Python, C#, TypeScript, SQL, PHP | PyTorch, TensorFlow Lite, Hugging Face, RAG Pipelines, Word2Vec / Gensim, Google ML Kit (OCR), LLM Orchestration | FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2.
+- Verified Experience & Projects:
+  1. Founder & Lead Software Developer (Jun 2026 - Sep 2026) at Etiquette Jaune (Entrepreneurial Internship PEPITE): On-device Computer Vision OCR (Google ML Kit) + serverless TypeScript / Cloud Functions / Firestore backend.
+  2. Antigravity: Autonomous LLM & RAG pipeline using Google Gemini API, structured JSON schemas, and few-shot prompting.
+  3. VectorWord / Guess-What: FastAPI semantic search backend computing cosine similarity across multilingual Word2Vec embeddings + Docker, Next.js 15, Supabase.
+  4. EILCO Project Management Platform (PIC): Relational SQL database design and backend ingestion pipeline for automated academic scheduling.
+  5. Draw1: C# / .NET Core / Entity Framework Core / SQLite REST API with Swagger and Angular frontend.
+
+FORMATTING CONSTRAINTS:
+- {lang_instruction}
+- Output strictly valid JSON matching the schema below.
+- Do NOT repeat "Badroudine Bacar" inside `target_role_subtitle` (output ONLY the role title).
+- Keep `professional_summary` to 2-3 crisp, factual sentences mentioning "{company}" accurately, WITHOUT robotic buzzwords ("passionate", "dynamic", "synergy", "cutting-edge") and WITHOUT em-dashes ("—").
+
+CURRENT JOB LISTING:
+- company_name: {company}
+- job_title: {job_title}
+- is_easy_apply: {str(is_easy_apply).lower()}
+- applicant_count: {app_count_str}
+- posted_age_hours: {age_str}
+- description:
+{job_description[:3200]}
+
+OUTPUT STRICTLY VALID JSON:
+{{
+  "decision": "PASS" or "REJECT",
+  "rejection_reason": "string or null",
+  "priority_score": 1-10,
+  "target_company": "{company}",
+  "target_role_subtitle": "Role title ONLY (no candidate name)",
+  "professional_summary": "Tailored 2-3 sentence summary mentioning {company} accurately, no em-dashes",
+  "highlighted_skills_order": ["ordered list of matching skills from candidate stack"],
+  "topProjectNames": ["Antigravity", "VectorWord", "EILCO PIC"],
+  "custom_application_answers": {{
+    "availability": "Available full-time starting March 2027 for a 6-month end-of-studies internship (Master's thesis / PFE).",
+    "visa_status": "French / EU citizen - full right to work across the EU/EEA without visa sponsorship."
+  }}
+}}"""
+
+        raw_json = self._call_gemini(prompt, json_mode=True, temperature=0.15)
+        if not raw_json:
+            sanitized = self._sanitize_stage2_output(
+                {
+                    "target_role_subtitle": fallback["tailoredTitle"],
+                    "professional_summary": fallback["tailoredSummary"],
+                    "highlighted_skills_order": [],
+                },
+                company=company,
+                job_title=job_title,
+                language=lang_code,
+                previous_companies=previous_companies,
+            )
+            fallback.update(sanitized)
+            fallback["decision"] = "PASS"
+            fallback["rejection_reason"] = None
+            fallback["priority_score"] = 6
+            fallback["tailoredTitle"] = sanitized["target_role_subtitle"]
+            fallback["tailoredSummary"] = sanitized["professional_summary"]
+            return fallback
+
+        try:
+            parsed = json.loads(raw_json)
+            if not isinstance(parsed, dict):
+                raise ValueError("Réponse JSON non-objet")
+
+            decision = str(parsed.get("decision") or "PASS").strip().upper()
+            if decision == "REJECT":
+                reason = str(parsed.get("rejection_reason") or "Critère éliminatoire Stage 1").strip()
+                return {
+                    "decision": "REJECT",
+                    "rejection_reason": reason,
+                    "priority_score": 0,
+                    "target_company": company,
+                }
+
+            sanitized = self._sanitize_stage2_output(
+                parsed,
+                company=company,
+                job_title=job_title,
+                language=lang_code,
+                previous_companies=previous_companies,
+            )
+
+            # Ordonnancement des Top 3 projets vérifiés
+            top_names = parsed.get("topProjectNames", [])
+            if isinstance(top_names, list) and len(top_names) >= 2:
+                all_projs = {p["name"]: p for p in fallback["allProjects"]}
+                ordered = []
+                for n in top_names:
+                    for k, v in all_projs.items():
+                        if str(n).lower()[:10] in k.lower() and v not in ordered:
+                            ordered.append(v)
+                for p in fallback["allProjects"]:
+                    if len(ordered) < 3 and p not in ordered:
+                        ordered.append(p)
+                if ordered:
+                    fallback["projects"] = ordered[:3]
+
+            try:
+                prio_score = max(1, min(10, int(parsed.get("priority_score", 7))))
+            except Exception:
+                prio_score = 7
+
+            fallback.update(sanitized)
+            fallback["decision"] = "PASS"
+            fallback["rejection_reason"] = None
+            fallback["priority_score"] = prio_score
+            fallback["tailoredTitle"] = sanitized["target_role_subtitle"]
+            fallback["tailoredSummary"] = sanitized["professional_summary"]
+            print(
+                f"   🧬 [Stage 1 PASS | Score {prio_score}/10] Titre: {fallback['tailoredTitle']} | "
+                f"Skills: {fallback['highlighted_skills_order'][:5]} | Top1: {fallback['projects'][0]['name'][:30]}"
+            )
+            return fallback
+        except Exception as e:
+            print(f"   ⚠️ [Stage 1/2 Fallback] Erreur parsing JSON ({e}), utilisation du profil vérifié.")
+            sanitized = self._sanitize_stage2_output(
+                {
+                    "target_role_subtitle": fallback["tailoredTitle"],
+                    "professional_summary": fallback["tailoredSummary"],
+                    "highlighted_skills_order": [],
+                },
+                company=company,
+                job_title=job_title,
+                language=lang_code,
+                previous_companies=previous_companies,
+            )
+            fallback.update(sanitized)
+            fallback["decision"] = "PASS"
+            fallback["rejection_reason"] = None
+            fallback["priority_score"] = 6
+            fallback["tailoredTitle"] = sanitized["target_role_subtitle"]
+            fallback["tailoredSummary"] = sanitized["professional_summary"]
+            return fallback
+
+    # =========================================================================
     # GÉNÉRATION DE CV SUR-MESURE ADAPTÉ À L'OFFRE (JSON + PDF A4 ATS)
     # =========================================================================
 
@@ -509,22 +819,67 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
         # --- COMPÉTENCES TECHNIQUES ---
         elements.append(Paragraph("COMPÉTENCES TECHNIQUES" if is_fr else "TECHNICAL SKILLS", sec_st))
         elements.append(HRFlowable(width="100%", thickness=0.6, color=line_col, spaceBefore=0, spaceAfter=3))
+
+        ai_items = [
+            "PyTorch", "TensorFlow Lite", "Hugging Face", "Computer Vision (OpenCV, ML Kit OCR)",
+            "RAG Pipelines", "LLM Orchestration", "Word2Vec / Gensim", "Scikit-learn",
+        ]
+        lang_items = [
+            "Python", "C#", "TypeScript", "SQL (PostgreSQL, SQLite)", "PHP", "Dart", "Bash", "Pandas", "NumPy",
+        ]
+        backend_items = [
+            "FastAPI", ".NET Core", "Docker", "GCP (Firestore, Cloud Functions)",
+            "Supabase", "Next.js 15", "Git", "CI/CD", "Linux/WSL2",
+        ]
+
+        hl_skills = [str(s).lower().strip() for s in (cv_data.get("highlighted_skills_order") or []) if str(s).strip()]
+
+        def _reorder_items(items: List[str]) -> Tuple[List[str], int]:
+            if not hl_skills:
+                return items, 0
+            matched, rest = [], []
+            best_rank = 999
+            for item in items:
+                it_low = item.lower()
+                rank = 999
+                for idx_h, h in enumerate(hl_skills):
+                    if h in it_low or it_low.split("(")[0].strip() in h:
+                        rank = min(rank, idx_h)
+                if rank < 999:
+                    matched.append((rank, item))
+                    best_rank = min(best_rank, rank)
+                else:
+                    rest.append(item)
+            matched.sort(key=lambda x: x[0])
+            score = (100 - best_rank) if best_rank < 999 else 0
+            return [m[1] for m in matched] + rest, score
+
+        ai_ordered, ai_score = _reorder_items(ai_items)
+        lang_ordered, lang_score = _reorder_items(lang_items)
+        backend_ordered, backend_score = _reorder_items(backend_items)
+
         if is_fr:
             skill_map = {
-                "ai": "<b>IA &amp; Machine Learning :</b> PyTorch, TensorFlow Lite, Hugging Face, Computer Vision (OpenCV, OCR), RAG Pipelines, LLM Orchestration, Word2Vec / Gensim, Scikit-learn",
-                "languages": "<b>Langages &amp; Data :</b> Python, C#, TypeScript, SQL (PostgreSQL, SQLite), Dart, Bash, Pandas, NumPy",
-                "backend": "<b>Backend, Cloud &amp; DevOps :</b> FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Next.js 15, Git, CI/CD, Linux/WSL2",
+                "ai": f"<b>IA &amp; Machine Learning :</b> {', '.join(ai_ordered)}",
+                "languages": f"<b>Langages &amp; Data :</b> {', '.join(lang_ordered)}",
+                "backend": f"<b>Backend, Cloud &amp; DevOps :</b> {', '.join(backend_ordered)}",
             }
-            lang_line = "<b>Langues :</b> Français (Langue maternelle), Anglais (Courant C1 — TOEIC 905/990 certifié)"
+            lang_line = "<b>Langues :</b> Français (Langue maternelle), Anglais (Courant C1 - TOEIC 905/990 certifié)"
         else:
             skill_map = {
-                "ai": "<b>AI &amp; Machine Learning:</b> PyTorch, TensorFlow Lite, Hugging Face, Computer Vision (OpenCV, ML Kit OCR), RAG Pipelines, LLM Orchestration, Word2Vec / Gensim, Scikit-learn",
-                "languages": "<b>Languages &amp; Data:</b> Python, C#, TypeScript, SQL (PostgreSQL, SQLite), Dart, Bash, Pandas, NumPy",
-                "backend": "<b>Backend, Cloud &amp; DevOps:</b> FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Next.js 15, Git, CI/CD, Linux/WSL2",
+                "ai": f"<b>AI &amp; Machine Learning:</b> {', '.join(ai_ordered)}",
+                "languages": f"<b>Languages &amp; Data:</b> {', '.join(lang_ordered)}",
+                "backend": f"<b>Backend, Cloud &amp; DevOps:</b> {', '.join(backend_ordered)}",
             }
-            lang_line = "<b>Languages:</b> English (Fluent C1 — Certified TOEIC 905/990), French (Native)"
+            lang_line = "<b>Languages:</b> English (Fluent C1 - Certified TOEIC 905/990), French (Native)"
 
-        prio = cv_data.get("skillsPriority") or ["ai", "languages", "backend"]
+        if hl_skills:
+            bucket_scores = [("ai", ai_score), ("languages", lang_score), ("backend", backend_score)]
+            bucket_scores.sort(key=lambda x: x[1], reverse=True)
+            prio = [b[0] for b in bucket_scores]
+        else:
+            prio = cv_data.get("skillsPriority") or ["ai", "languages", "backend"]
+
         for bucket in prio:
             if bucket in skill_map:
                 elements.append(Paragraph(skill_map[bucket], skill_st))

@@ -22,8 +22,10 @@ from .browser_agent import (
     detect_offer_language,
     requires_non_en_fr,
     is_unpaid_offer,
+    is_paid_placement_agency,
     is_france_location,
     is_relevant_tech_role,
+    should_reject_saturated_offer,
 )
 from .gemini_agent import GeminiCoverLetterGenerator
 from .discord_notifier import DiscordNotifier
@@ -488,6 +490,7 @@ class LinkedInEasyApplyOrchestrator:
             return 0
 
         processed_count = 0
+        seen_companies_session: List[str] = []
 
         for idx, job in enumerate(queue, start=1):
             if processed_count >= self.max_applications:
@@ -581,7 +584,7 @@ class LinkedInEasyApplyOrchestrator:
                     applied_identifiers.add(job_url.strip().rstrip("/"))
                 continue
 
-            # 2d. Contrôle Rémunération : Rejet strict des offres non rémunérées ou bénévoles
+            # 2d. Contrôle Rémunération & Agences payantes (pré-filtre gratuit 0 token)
             is_unpaid, unpaid_reason = is_unpaid_offer(desc)
             if is_unpaid:
                 print(f"   🚫 [Filtre Rémunération] Offre non rémunérée ou bénévole ({unpaid_reason}) pour {company}. Ignorée sans appel IA.")
@@ -590,26 +593,13 @@ class LinkedInEasyApplyOrchestrator:
                     applied_identifiers.add(job_url.strip().rstrip("/"))
                 continue
 
-            # 3. Contrôle immédiat : Vérification de la concurrence
-            if self.under_10_applicants:
-                applicants_count = self.browser_agent.extract_applicant_count_on_page()
-
-                is_oversaturated = False
-                reason_str = ""
-                if applicants_count is not None and applicants_count > self.max_applicants:
-                    is_oversaturated = True
-                    reason_str = f"{applicants_count} candidats/clics (> {self.max_applicants})"
-
-                if is_oversaturated:
-                    print(f"   🚫 [Filtre Concurrence] Offre saturée ({reason_str}) pour {company}. Ignorée sans appel IA.")
-                    applied_identifiers.add(job_id)
-                    if job_url:
-                        applied_identifiers.add(job_url.strip().rstrip("/"))
-                    continue
-                elif applicants_count is not None:
-                    print(f"   🎯 [Concurrence OK] ~{applicants_count} candidat(s)/clics (<= {self.max_applicants}).")
-                else:
-                    print(f"   🎯 [Concurrence OK] Offre présélectionnée (<= {self.max_applicants}).")
+            is_agency, agency_reason = is_paid_placement_agency(title, desc)
+            if is_agency:
+                print(f"   🚫 [Filtre Agence Payante] {agency_reason} pour {company}. Ignorée sans appel IA.")
+                applied_identifiers.add(job_id)
+                if job_url:
+                    applied_identifiers.add(job_url.strip().rstrip("/"))
+                continue
 
             # Enrichissement haute fidélité des métadonnées (Entreprise exacte, Titre et Ville)
             job = self.browser_agent.enrich_job_details(job)
@@ -623,7 +613,7 @@ class LinkedInEasyApplyOrchestrator:
                 applied_identifiers.add(job_id)
                 continue
 
-            # 4. Détection du type de postulation : Easy Apply ou Portail Externe
+            # 3. Détection du type de postulation (Easy Apply vs ATS Externe) + âge + candidats
             apply_type_info = self.browser_agent.detect_job_apply_type()
             apply_type = apply_type_info.get("type", "easy_apply")
 
@@ -634,14 +624,56 @@ class LinkedInEasyApplyOrchestrator:
                     applied_identifiers.add(job_url.strip().rstrip("/"))
                 continue
 
-            # 5. Génération de la lettre de motivation & du CV PDF 1-page sur-mesure
-            print(f"   🧠 [Gemini Flash-Lite] Adaptation CV + Lettre sur-mesure (langue: {offer_lang.upper()})...")
-            letter_text = self.gemini_agent.generate_cover_letter(desc, title, company, language=offer_lang)
-            letter_pdf_path = self.gemini_agent.export_pdf(
-                letter_text, title, company, output_dir=str(self.output_dir), language=offer_lang
+            is_easy_apply_job = (apply_type == "easy_apply")
+            applicants_count = self.browser_agent.extract_applicant_count_on_page()
+            posted_age_hours = self.browser_agent.extract_posted_age_hours()
+
+            # 3b. Contrôle exact Règle 6 : Rejet uniquement si Easy Apply >= 100 candidats ET > 96h (jamais <= 48h ni ATS externe)
+            reject_sat, sat_reason = should_reject_saturated_offer(
+                is_easy_apply=is_easy_apply_job,
+                applicant_count=applicants_count,
+                posted_age_hours=posted_age_hours,
+            )
+            if reject_sat:
+                print(f"   🚫 [Filtre Règle 6] {sat_reason} pour {company}. Ignorée sans appel IA.")
+                applied_identifiers.add(job_id)
+                if job_url:
+                    applied_identifiers.add(job_url.strip().rstrip("/"))
+                continue
+            elif not is_easy_apply_job:
+                print(f"   🎯 [Règle 6 OK] Portail Externe / ATS détecté ({applicants_count or '?'} clics autorisés).")
+            elif posted_age_hours is not None and posted_age_hours <= 48:
+                print(f"   🎯 [Règle 6 OK] Offre récente ({posted_age_hours:.1f}h <= 48h, {applicants_count or '?'} candidats).")
+            else:
+                print(f"   🎯 [Règle 6 OK] Concurrence acceptable ({applicants_count or '?'} candidats, âge: {posted_age_hours or '?'}h).")
+
+            # 4. PIPELINE TWO-STAGE (Stage 1 Strict Gatekeeper + Stage 2 Stateless CV & Answers)
+            print(f"   🛡️ [Two-Stage Agent] Évaluation Gatekeeper Stage 1 + CV Stateless Stage 2 ({offer_lang.upper()})...")
+            cv_data = self.gemini_agent.evaluate_and_tailor_job(
+                job_description=desc,
+                job_title=title,
+                company=company,
+                language=offer_lang,
+                is_easy_apply=is_easy_apply_job,
+                applicant_count=applicants_count,
+                posted_age_hours=posted_age_hours,
+                previous_companies=seen_companies_session,
             )
 
-            # Génération réelle d'un CV PDF adapté à CETTE offre (EN ou FR, vrai téléphone +33 7 67 56 07 86)
+            if cv_data.get("decision") == "REJECT":
+                rej_reason = cv_data.get("rejection_reason") or "Critère éliminatoire Stage 1"
+                print(f"   🚫 [Gatekeeper Stage 1 REJECT] {company} — {title} : {rej_reason}")
+                applied_identifiers.add(job_id)
+                if job_url:
+                    applied_identifiers.add(job_url.strip().rstrip("/"))
+                continue
+
+            if company and company not in seen_companies_session:
+                seen_companies_session.append(company)
+            job["custom_application_answers"] = cv_data.get("custom_application_answers") or {}
+            job["priority_score"] = cv_data.get("priority_score", 7)
+
+            # 5. Compilation du CV PDF 1-page sur-mesure + génération de la lettre de motivation (UNIQUEMENT après Stage 1 PASS)
             import re
             clean_comp_slug = re.sub(r'[^a-zA-Z0-9]', '_', company).strip('_')[:32]
             company_cv_name = f"CV_Badroudine_Bacar_{clean_comp_slug}.pdf" if clean_comp_slug else "CV_Badroudine_Bacar.pdf"
@@ -649,9 +681,8 @@ class LinkedInEasyApplyOrchestrator:
             active_cv_path = str(company_cv_path)
 
             try:
-                cv_data = self.gemini_agent.generate_tailored_cv_data(desc, title, company, language=offer_lang)
                 self.gemini_agent.export_tailored_cv_pdf(cv_data, output_path=active_cv_path, language=offer_lang)
-                print(f"   📄 [CV Sur-Mesure Compilé] {company_cv_name} ({offer_lang.upper()} | ATS 1-page)")
+                print(f"   📄 [CV Sur-Mesure Compilé] {company_cv_name} ({offer_lang.upper()} | ATS 1-page | Score {job['priority_score']}/10)")
             except Exception as cve:
                 print(f"   ⚠️ [Fallback CV] {cve}")
                 if self.cv_pdf_path and os.path.exists(self.cv_pdf_path):
@@ -659,6 +690,11 @@ class LinkedInEasyApplyOrchestrator:
                     shutil.copy2(self.cv_pdf_path, active_cv_path)
                 else:
                     active_cv_path = self.cv_pdf_path
+
+            letter_text = self.gemini_agent.generate_cover_letter(desc, title, company, language=offer_lang)
+            letter_pdf_path = self.gemini_agent.export_pdf(
+                letter_text, title, company, output_dir=str(self.output_dir), language=offer_lang
+            )
 
             if apply_type == "external":
                 print(f"   🌐 [Site Externe / ATS Détecté] Redirection vers le portail recruteur pour {company}...")

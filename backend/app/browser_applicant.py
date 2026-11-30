@@ -588,6 +588,37 @@ def run_browser_applicant(
         except Exception as inter_err:
             print(f"   ℹ️ [Interstitiel] Traitement de redirection : {inter_err}")
 
+        # Étape 1b : Fermeture des bandeaux cookies + attente d'hydratation SPA (ex: Workday)
+        try:
+            for c_sel in [
+                'button:has-text("Accepter les cookies")',
+                'button:has-text("Tout accepter")',
+                'button:has-text("Accept all cookies")',
+                'button:has-text("Accept Cookies")',
+                'button:has-text("Accept All")',
+                'button:has-text("Accept")',
+            ]:
+                c_btn = page.locator(c_sel).first
+                if c_btn.count() > 0 and c_btn.is_visible():
+                    c_btn.click(timeout=2000)
+                    time.sleep(0.8)
+                    break
+
+            is_workday = "workday" in (page.url or "").lower()
+            if is_workday:
+                print("   ⏳ [Workday SPA] Attente du chargement complet du portail...")
+                for _ in range(10):
+                    try:
+                        if (
+                            page.locator('button:has-text("Apply"), a:has-text("Apply"), button:has-text("Postuler"), a:has-text("Postuler"), input[type="email"], input[type="password"]').count() > 0
+                        ):
+                            break
+                    except Exception:
+                        pass
+                    time.sleep(0.7)
+        except Exception:
+            pass
+
         # Étape 2 : Détection d'un bouton 'Postuler' intermédiaire
         print("🔍 [2/5] Détection du formulaire de postulation...")
         apply_buttons = [

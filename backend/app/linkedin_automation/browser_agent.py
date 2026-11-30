@@ -107,9 +107,10 @@ def detect_offer_language(title: str = "", desc: str = "") -> str:
 
     scores = {
         "de": count_words(["und", "oder", "für", "mit", "ihre aufgaben", "wir suchen", "deine aufgaben", "praktikum", "werkstudent", "anforderungen", "kenntnisse", "bewerbung"]),
-        "nl": count_words(["wij zoeken", "jouw profiel", "functieomschrijving", "stagiair", "afstudeerstage", "nederlands", "opleiding", "ervaring met", "het", "voor"]),
+        "nl": count_words(["wij zoeken", "jouw profiel", "functieomschrijving", "stagiair", "afstudeerstage", "afstudeeropdracht", "meeloopstage", "stageplaats", "nederlands", "opleiding", "ervaring met", "het", "voor", "digitale"]),
         "it": count_words(["tirocinio", "ricerca", "siamo", "requisiti", "competenze", "sviluppo", "conoscenza", "lavoro", "presenza", "aziendale", "offerta", "italiano"]),
-        "es": count_words(["prácticas", "practicas", "beca", "buscamos", "requisitos", "funciones", "conocimientos", "experiencia", "español", "empresa", "estudiante"]),
+        "es": count_words(["prácticas", "practicas", "beca", "buscamos", "requisitos", "funciones", "conocimientos", "experiencia", "español", "empresa", "estudiante", "ingeniería", "ingenieria", "datos", "inteligencia artificial"]),
+        "fi": count_words(["etsimme", "harjoittelija", "työtehtävät", "vaatimukset", "suomi", "osaaminen", "kokemus", "työpaikka"]),
         "da": count_words(["vi søger", "arbejdsopgaver", "kvalifikationer", "studentermedhjælper", "dansk", "studerende", "erfaring"]),
         "no": count_words(["vi søker", "sommerprosjekt", "arbeidsoppgaver", "kvalifikasjoner", "norsk", "erfaring"]),
         "sv": count_words(["vi söker", "arbetsuppgifter", "kvalifikationer", "svenska", "erfarenhet"]),
@@ -119,10 +120,17 @@ def detect_offer_language(title: str = "", desc: str = "") -> str:
         "en": count_words(["the", "and", "with", "for", "internship", "intern", "responsibilities", "qualifications", "requirements", "skills", "experience", "about the role", "what you'll do"]),
     }
 
+    # Détection rapide sur titres explicitement non-EN/non-FR (ex: Afstudeeropdracht, Ingeniería)
+    t_low = (title or "").lower()
+    if any(w in t_low for w in ("afstudeeropdracht", "afstudeerstage", "meeloopstage", "stageplaats")):
+        return "nl"
+    if any(w in t_low for w in ("ingeniería", "prácticas", "practicas", "becario")):
+        return "es"
+
     # Si une langue non-FR/non-EN obtient un score clair (>= 3) devant EN et FR
     en_score = scores["en"]
     fr_score = scores["fr"]
-    for lang in ("de", "nl", "it", "es", "da", "no", "sv", "pl", "cs"):
+    for lang in ("de", "nl", "it", "es", "fi", "da", "no", "sv", "pl", "cs"):
         if scores[lang] >= 3 and scores[lang] >= en_score * 0.6 and scores[lang] >= fr_score:
             return lang
 
@@ -132,28 +140,45 @@ def detect_offer_language(title: str = "", desc: str = "") -> str:
 
 
 def requires_non_en_fr(text: str = "") -> bool:
-    """Vérifie si l'offre exige une langue non maîtrisée (allemand, néerlandais, italien, espagnol, nordique...)."""
-    import re
-    t = text.lower()
+    """Vérifie si l'offre exige une langue non maîtrisée (allemand, néerlandais, espagnol, finnois, polonais...)."""
+    t = (text or "").lower()
     patterns = [
-        r"\bfluent in german\b", r"\bgerman is required\b", r"\bgerman language skills\b",
+        r"\b(?:german|dutch|spanish|finnish|polish|italian|swedish|danish|norwegian)[\s-]+speaking\b",
+        r"\b(?:fluent|native|business\s+fluent|proficient|c1)\s+(?:in\s+)?(?:german|dutch|spanish|finnish|polish|italian|swedish|danish|norwegian)\b",
+        r"\b(?:german|dutch|spanish|finnish|polish|italian|swedish|danish|norwegian)\s+(?:is\s+required|required|mandatory|fluency|proficiency|language\s+skills|c1|native)\b",
         r"\bsehr gute deutschkenntnisse\b", r"\bfließend deutsch\b", r"\bdeutschkenntnisse erforderlich\b",
-        r"\bfluent in dutch\b", r"\bdutch is required\b", r"\bnederlands vereist\b",
-        r"\bfluent in italian\b", r"\bitalian is required\b", r"\bitalian language\b",
-        r"\bfluent in spanish\b", r"\bspanish is required\b",
-        r"\bfluent in polish\b", r"\bfluent in swedish\b", r"\bfluent in danish\b", r"\bfluent in norwegian\b",
+        r"\bnederlands vereist\b", r"\bvloeiend nederlands\b",
+        r"\bitalian language\b", r"\bsuomen\s+kielen\s+taito\b",
     ]
     return any(re.search(p, t) for p in patterns)
+
+
+def is_paid_placement_agency(title: str = "", desc: str = "") -> Tuple[bool, str]:
+    """Détecte les agences de placement payantes / talent brokers facturant des frais aux étudiants."""
+    combined = f"{title} {desc}".lower()
+    agency_patterns = [
+        (r"\bplacement\s+support\s+programm?e\b", "Agence de placement payante (placement support programme)"),
+        (r"\bbasic\s+package\b", "Agence à forfait payant (Basic Package)"),
+        (r"\ball[\s-]inclusive\s+package\b", "Agence à forfait payant (All-Inclusive Package)"),
+        (r"\bbali\s+interns\b|\binternships\s+in\s+bali\b", "Agence de placement Bali"),
+        (r"\b(?:program|placement|tuition|agency)\s+fee(?:s)?\b", "Frais d'agence facturés au candidat"),
+    ]
+    for pat, label in agency_patterns:
+        if re.search(pat, combined):
+            return True, label
+    return False, ""
 
 
 def is_relevant_tech_role(title: str = "", desc: str = "") -> Tuple[bool, str]:
     """
     Filtre métier strict pour le bot : écarte le support client, content management,
-    SAP/ABAP, mainframe, QA usine, finance/sales/marketing, tout en gardant IA/ML/Vision/Cloud/SE/Data.
+    SAP/ABAP, mainframe, QA usine, finance/sales/marketing, freelance, tout en gardant IA/ML/Vision/Cloud/SE/Data.
     """
-    import re
     t = (title or "").lower().strip()
     combined = f"{title} {desc[:1800]}".lower()
+
+    if t in ("freelance", "freelancer", "contractor"):
+        return False, "Mission Freelance (hors stage PFE)"
 
     non_tech_blacklist = [
         (r"\bcustomer\s+(?:support|success|service)\b", "Support Client / Customer Success"),
@@ -174,6 +199,8 @@ def is_relevant_tech_role(title: str = "", desc: str = "") -> Tuple[bool, str]:
         (r"\bausbildung\b|\bfachinformatiker\b", "Apprentissage lycée allemand (Ausbildung)"),
         (r"\bquality\s+assurance\b.*\bplant\b|\bplant\b.*\bquality\b", "Qualité Industrielle Usine"),
         (r"\bux\s+research\b", "UX Research (non technique)"),
+        (r"\bno[\s-]code\b", "Administration No-Code (non ingénierie)"),
+        (r"\btraining\s+material\b", "Création de supports de formation"),
         (r"\binternships\s+in\s+bali\b", "Agence de placement Bali"),
     ]
 
@@ -198,18 +225,19 @@ def is_relevant_tech_role(title: str = "", desc: str = "") -> Tuple[bool, str]:
 
 def is_unpaid_offer(desc: str = "") -> Tuple[bool, str]:
     """
-    Vérifie si l'offre mentionne explicitement qu'elle est non rémunérée ou bénévole.
+    Vérifie si l'offre mentionne explicitement qu'elle est non rémunérée, bénévole ou à pré-période non payée.
     Retourne (True, raison) si non rémunérée, (False, '') sinon.
     """
-    import re
-    t = desc.lower()
+    t = (desc or "").lower()
     unpaid_patterns = [
         (r"\bunpaid\b", "Non rémunéré ('unpaid')"),
         (r"\bnon[\s-]r[ée]mun[ée]r[ée]\b", "Non rémunéré"),
         (r"\bvoluntary\b", "Bénévole / volontaire ('voluntary')"),
         (r"\bvolunteer\b", "Bénévole ('volunteer')"),
         (r"\buncompensated\b", "Non indemnisé ('uncompensated')"),
-        (r"\bno\s+compensation\b", "Aucune compensation ('no compensation')"),
+        (r"\bunremunerated\b", "Non rémunéré ('unremunerated')"),
+        (r"\bno\s+(?:financial\s+)?compensation\b", "Aucune compensation financière"),
+        (r"\bexpenses\s+only\b", "Remboursement de frais uniquement ('expenses only')"),
         (r"\bno\s+salary\b", "Aucun salaire ('no salary')"),
         (r"\bfor\s+college\s+credit\s+only\b", "Uniquement crédits académiques ('college credit only')"),
         (r"\bb[ée]n[ée]vole\b", "Bénévolat"),
@@ -219,6 +247,48 @@ def is_unpaid_offer(desc: str = "") -> Tuple[bool, str]:
             # Vérifier qu'il ne s'agit pas d'une négation (ex: 'not unpaid')
             if not re.search(r"\b(?:not|never|no)\s+" + pat, t):
                 return True, label
+    return False, ""
+
+
+def parse_posted_age_hours(text: str = "") -> Optional[float]:
+    """Extrait l'âge de publication d'une offre en heures à partir d'un texte FR ou EN."""
+    t = (text or "").lower()
+    if any(w in t for w in ("just now", "à l'instant", "a l'instant", "moments ago")):
+        return 0.1
+    m_min = re.search(r"(?:il y a\s+)?(\d+)\s*(?:minute|min)s?(?:\s+ago)?", t)
+    if m_min:
+        return round(int(m_min.group(1)) / 60.0, 2)
+    m_hr = re.search(r"(?:il y a\s+)?(\d+)\s*(?:heure|heures|hour|hours|hr|hrs)(?:\s+ago)?", t)
+    if m_hr:
+        return float(int(m_hr.group(1)))
+    m_day = re.search(r"(?:il y a\s+)?(\d+)\s*(?:jour|jours|day|days)(?:\s+ago)?", t)
+    if m_day:
+        return float(int(m_day.group(1)) * 24)
+    m_wk = re.search(r"(?:il y a\s+)?(\d+)\s*(?:semaine|semaines|week|weeks)(?:\s+ago)?", t)
+    if m_wk:
+        return float(int(m_wk.group(1)) * 168)
+    m_mo = re.search(r"(?:il y a\s+)?(\d+)\s*(?:mois|month|months)(?:\s+ago)?", t)
+    if m_mo:
+        return float(int(m_mo.group(1)) * 720)
+    return None
+
+
+def should_reject_saturated_offer(
+    is_easy_apply: bool,
+    applicant_count: Optional[int],
+    posted_age_hours: Optional[float],
+) -> Tuple[bool, str]:
+    """
+    Règle 6 exacte :
+    - Rejeter UNIQUEMENT si is_easy_apply == True AND applicant_count >= 100 AND posted_age_hours > 96 (> 4 jours).
+    - EXCEPTION : Ne JAMAIS rejeter 100+ si posted_age_hours <= 48 OU si portail externe (ATS).
+    """
+    if not is_easy_apply:
+        return False, ""
+    if posted_age_hours is not None and posted_age_hours <= 48:
+        return False, ""
+    if applicant_count is not None and applicant_count >= 100 and posted_age_hours is not None and posted_age_hours > 96:
+        return True, f"Easy Apply saturé ({applicant_count}+ candidats et publiée il y a {int(posted_age_hours)}h > 96h)"
     return False, ""
 
 
@@ -720,10 +790,11 @@ class LinkedInBrowserAgent:
                     print(f"   🚫 [Carte Offre Fermée / Déjà Postulée] Ignorée dès la liste : {raw_id}")
                     continue
 
-                # FILTRE B : Détection et exclusion immédiate des offres saturées (> max_applicants_threshold, défaut 10)
+                # FILTRE B : Règle 6 exacte (ne rejeter sur la carte que les Easy Apply >= 100 candidats ET > 96h)
                 if under_10_applicants:
-                    is_oversaturated = False
-                    reported_count = 0
+                    card_is_easy = ("candidature simplifiée" in lower_text or "easy apply" in lower_text)
+                    card_age_hours = parse_posted_age_hours(lower_text)
+                    reported_count: Optional[int] = None
                     if (
                         "plus de 100" in lower_text
                         or "over 100" in lower_text
@@ -732,35 +803,19 @@ class LinkedInBrowserAgent:
                         or ">100" in lower_text
                         or "plus de 200" in lower_text
                     ):
-                        is_oversaturated = True
                         reported_count = 100
-                    elif "plus de 50" in lower_text or "over 50" in lower_text or "50+ " in lower_text or "> 50" in lower_text:
-                        is_oversaturated = True
-                        reported_count = 50
-                    elif "plus de 25" in lower_text or "over 25" in lower_text or "25+ " in lower_text or "> 25" in lower_text:
-                        is_oversaturated = True
-                        reported_count = 25
                     else:
                         cand_m = re.search(r"(\d+)\s*(?:candidatures|candidats|applicants|postulants|personnes?\s+ont\s+cliqu|people\s+clicked)", lower_text)
                         if cand_m:
-                            n = int(cand_m.group(1))
-                            if n > max_applicants_threshold:
-                                is_oversaturated = True
-                                reported_count = n
+                            reported_count = int(cand_m.group(1))
 
-                    # Les mentions explicites de faible concurrence (< 10) annulent la saturation
-                    if (
-                        "moins de 10" in lower_text
-                        or "under 10" in lower_text
-                        or "early applicant" in lower_text
-                        or "premiers candidats" in lower_text
-                        or "premier candidat" in lower_text
-                        or "soyez l'un des 10 premiers" in lower_text
-                    ):
-                        is_oversaturated = False
-
-                    if is_oversaturated:
-                        print(f"   🚫 [Filtre Concurrence] Écartée dès la recherche : {reported_count} candidats/clics (> {max_applicants_threshold}).")
+                    reject_sat, sat_reason = should_reject_saturated_offer(
+                        is_easy_apply=card_is_easy,
+                        applicant_count=reported_count,
+                        posted_age_hours=card_age_hours,
+                    )
+                    if reject_sat:
+                        print(f"   🚫 [Filtre Règle 6] Écartée dès la recherche : {sat_reason}.")
                         continue
 
                 raw_lines = [
@@ -990,6 +1045,29 @@ class LinkedInBrowserAgent:
                     )
                     if over_m:
                         return int(over_m.group(1)) + 5
+        except Exception:
+            pass
+        return None
+
+    def extract_posted_age_hours(self) -> Optional[float]:
+        """Extrait l'âge de publication (en heures) affiché dans l'en-tête de la page détail LinkedIn."""
+        if not self.page:
+            return None
+        try:
+            top_card_selectors = [
+                ".job-details-jobs-unified-top-card__primary-description",
+                ".jobs-unified-top-card__primary-description",
+                ".jobs-unified-top-card__subtitle-secondary-grouping",
+                ".job-details-jobs-unified-top-card",
+                ".jobs-unified-top-card",
+            ]
+            for t_sel in top_card_selectors:
+                for tc in self.page.locator(t_sel).all():
+                    if not tc.is_visible():
+                        continue
+                    age_h = parse_posted_age_hours(tc.inner_text())
+                    if age_h is not None:
+                        return age_h
         except Exception:
             pass
         return None
@@ -1412,6 +1490,15 @@ class LinkedInBrowserAgent:
                     pass
 
             # D. Upload du CV ou de la Lettre PDF + Vérification stricte de sélection radio
+            # Scroll automatique jusqu'à la section CV dans la modale si plusieurs anciens CV sont empilés
+            try:
+                resume_hdr = (modal or self.page).locator(
+                    "h3:has-text('Resume'), h3:has-text('CV'), h3:has-text('Lebenslauf'), button:has-text('Importer un CV'), button:has-text('Upload resume')"
+                ).first
+                if resume_hdr.count() > 0:
+                    resume_hdr.scroll_into_view_if_needed(timeout=1500)
+            except Exception:
+                pass
             file_inputs = (modal or self.page).locator("input[type='file']").all()
             if not file_inputs:
                 file_inputs = self.page.locator("dialog input[type='file'], .artdeco-modal input[type='file'], input[type='file']").all()
