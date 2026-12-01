@@ -382,33 +382,52 @@ def prompt_operator_decision(
         return "submit"
 
 
+def get_form_targets(page: Page) -> list:
+    """Retourne les iframes ATS embarquées (Greenhouse, Lever, Ashby...) en priorité, puis la page principale."""
+    ats_frames = []
+    other_frames = []
+    try:
+        for fr in page.frames:
+            if fr == page.main_frame:
+                continue
+            f_url = (fr.url or "").lower()
+            if any(k in f_url for k in ("greenhouse", "lever", "ashby", "smartrecruiters", "workable", "job_app", "apply")):
+                ats_frames.append(fr)
+            elif f_url.startswith("http"):
+                other_frames.append(fr)
+    except Exception:
+        pass
+    return ats_frames + [page] + other_frames
+
+
 def fill_input(page: Page, selectors: list, value: str, field_name: str, filled_list: list) -> bool:
-    """Tente de trouver et remplir un champ de saisie texte (en excluant les barres de recherche/filtres)."""
-    for sel in selectors:
-        try:
-            locator = page.locator(sel).first
-            if locator.count() > 0 and locator.is_visible():
-                is_search_or_nav = locator.evaluate("""el => {
-                    const attr = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
-                    if (/search|keyword|query|filter|alert|recherch/.test(attr)) return true;
-                    if (el.closest('header, nav, [role="search"], form[action*="search" i]')) return true;
-                    return false;
-                }""")
-                if is_search_or_nav:
-                    continue
-                locator.click(timeout=1500)
-                locator.fill(value, timeout=2000)
-                filled_list.append({"label": field_name, "value": value})
-                print(f"   ✓ {field_name} renseigné : {value}")
-                time.sleep(0.15)
-                return True
-        except Exception:
-            continue
+    """Tente de trouver et remplir un champ de saisie texte dans la page ou ses iframes ATS."""
+    for target in get_form_targets(page):
+        for sel in selectors:
+            try:
+                locator = target.locator(sel).first
+                if locator.count() > 0 and locator.is_visible():
+                    is_search_or_nav = locator.evaluate("""el => {
+                        const attr = ((el.name || '') + ' ' + (el.id || '') + ' ' + (el.placeholder || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
+                        if (/search|keyword|query|filter|alert|recherch/.test(attr)) return true;
+                        if (el.closest('header, nav, [role="search"], form[action*="search" i]')) return true;
+                        return false;
+                    }""")
+                    if is_search_or_nav:
+                        continue
+                    locator.click(timeout=1500)
+                    locator.fill(value, timeout=2000)
+                    filled_list.append({"label": field_name, "value": value})
+                    print(f"   ✓ {field_name} renseigné : {value}")
+                    time.sleep(0.15)
+                    return True
+            except Exception:
+                continue
     return False
 
 
 def upload_resume_file(page: Page, file_path: Path, filled_list: list) -> bool:
-    """Repère les inputs de type fichier et téléverse le CV PDF."""
+    """Repère les inputs de type fichier (page ou iframe ATS) et téléverse le CV PDF."""
     file_selectors = [
         'input[type="file"][name*="resume" i]',
         'input[type="file"][id*="resume" i]',
@@ -417,18 +436,19 @@ def upload_resume_file(page: Page, file_path: Path, filled_list: list) -> bool:
         'input[type="file"]',
     ]
 
-    for sel in file_selectors:
-        try:
-            inputs = page.locator(sel)
-            if inputs.count() > 0:
-                first_input = inputs.first
-                first_input.set_input_files(str(file_path), timeout=3000)
-                filled_list.append({"label": "CV Téléversé", "value": file_path.name})
-                print(f"   ✓ CV PDF attaché avec succès : {file_path.name}")
-                time.sleep(0.5)
-                return True
-        except Exception:
-            continue
+    for target in get_form_targets(page):
+        for sel in file_selectors:
+            try:
+                inputs = target.locator(sel)
+                if inputs.count() > 0:
+                    first_input = inputs.first
+                    first_input.set_input_files(str(file_path), timeout=3000)
+                    filled_list.append({"label": "CV Téléversé", "value": file_path.name})
+                    print(f"   ✓ CV PDF attaché avec succès : {file_path.name}")
+                    time.sleep(0.5)
+                    return True
+            except Exception:
+                continue
     return False
 
 
@@ -962,30 +982,33 @@ def run_browser_applicant(
             clicked_btn = None
             pre_submit_url = page.url
 
-            for sel in submit_selectors:
-                try:
-                    candidates = page.locator(sel).all()
-                    for loc in candidates:
-                        if not loc.is_visible():
-                            continue
-                        is_bad_btn = loc.evaluate("""el => {
-                            const txt = ((el.innerText || '') + ' ' + (el.value || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
-                            if (/search|filter|recherch|login|sign in|alert|cookie|accept|decline/.test(txt)) return true;
-                            if (el.closest('header, nav, [role="search"], form[action*="search" i]')) return true;
-                            return false;
-                        }""")
-                        if is_bad_btn:
-                            continue
-                        print(f"   👉 Clic sur : {sel}")
-                        loc.click(timeout=5000)
-                        clicked_btn = loc
-                        submitted = True
-                        time.sleep(3.5)
-                        break
-                    if submitted:
-                        break
-                except Exception:
-                    continue
+            for target in get_form_targets(page):
+                for sel in submit_selectors:
+                    try:
+                        candidates = target.locator(sel).all()
+                        for loc in candidates:
+                            if not loc.is_visible():
+                                continue
+                            is_bad_btn = loc.evaluate("""el => {
+                                const txt = ((el.innerText || '') + ' ' + (el.value || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
+                                if (/search|filter|recherch|login|sign in|alert|cookie|accept|decline/.test(txt)) return true;
+                                if (el.closest('header, nav, [role="search"], form[action*="search" i]')) return true;
+                                return false;
+                            }""")
+                            if is_bad_btn:
+                                continue
+                            print(f"   👉 Clic sur : {sel}")
+                            loc.click(timeout=5000)
+                            clicked_btn = loc
+                            submitted = True
+                            time.sleep(3.5)
+                            break
+                        if submitted:
+                            break
+                    except Exception:
+                        continue
+                if submitted:
+                    break
 
             # Vérification post-soumission stricte : pas d'erreurs de validation rouges ni de formulaire bloqué
             post_fail_reason = ""

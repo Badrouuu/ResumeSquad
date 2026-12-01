@@ -111,6 +111,14 @@ def strip_html(raw_html: str) -> str:
     return re.sub(r"\s+", " ", txt).strip()
 
 
+def is_short_summer_internship(title: str = "", desc: str = "") -> bool:
+    """Écarte instantanément (0 token) les stages d'été courts (10-12 semaines / 3 mois) incompatibles PFE 5-6 mois."""
+    combined = f"{title} {desc[:2500]}".lower()
+    if any(ok in combined for ok in ("6-month", "6 months", "5-6 months", "6 mois", "5 to 6 months")):
+        return False
+    return bool(re.search(r"\b(?:10|11|12)[\s-]*week(?:s)?\b|\bsummer\s+(?:2027\s+)?intern(?:ship)?\b|\b3[\s-]*month(?:s)?\s+intern", combined))
+
+
 def is_eligible_eu_intern_posting(title: str, location: str, exclude_france: bool = True) -> bool:
     """Vérifie rapidement qu'une offre Greenhouse/Lever est un stage/thèse situé en Europe (hors France si EILCO)."""
     t_low = (title or "").lower()
@@ -261,10 +269,13 @@ def run_ats_boards_cycle(
         return 0
 
     processed = 0
+    attempted = 0
     seen_companies: List[str] = []
+    attempted_companies = set()
 
     for job in discovered:
-        if processed >= max_applications:
+        if attempted >= max_applications:
+            print(f"🏁 Plafond de {max_applications} offre(s) tentée(s) atteint pour ce cycle ATS.")
             break
 
         jid = job["id"]
@@ -273,12 +284,20 @@ def run_ats_boards_cycle(
         location = job["location"]
         url = job["url"]
         desc = job["description"]
-        comp_key = f"{company.lower().strip()}::{title.lower().strip()}"
+        comp_low = company.lower().strip()
+        comp_key = f"{comp_low}::{title.lower().strip()}"
+
+        # Max 1 candidature tentée par entreprise par cycle (évite de boucler sur 9 offres Databricks)
+        if comp_low in attempted_companies:
+            continue
 
         if jid in applied_ids or url.rstrip("/") in applied_ids or comp_key in applied_ids:
             continue
 
-        # Pré-filtres 0 token
+        # Pré-filtres 0 token (dont stages d'été 12 semaines)
+        if is_short_summer_internship(title, desc):
+            print(f"   🚫 [Filtre Durée 0-token] Stage d'été court écarté : {company} — {title}")
+            continue
         lang = detect_offer_language(title, desc)
         if lang not in ("en", "fr") or requires_non_en_fr(f"{title} {desc}"):
             continue
@@ -306,6 +325,8 @@ def run_ats_boards_cycle(
             continue
 
         seen_companies.append(company)
+        attempted_companies.add(comp_low)
+        attempted += 1
         prio = int(cv_data.get("priority_score") or 7)
         slug_comp = re.sub(r"[^a-zA-Z0-9]", "_", company).strip("_")[:32]
         cv_name = f"CV_Badroudine_Bacar_{slug_comp}.pdf"
@@ -348,11 +369,14 @@ def run_ats_boards_cycle(
 
         res_data: Dict[str, Any] = {}
         try:
-            proc = subprocess.run(cmd, timeout=240)
+            proc = subprocess.run(cmd, timeout=75)
             if temp_res.exists():
                 res_data = json.loads(temp_res.read_text(encoding="utf-8"))
                 temp_res.unlink(missing_ok=True)
             is_ok = bool(res_data.get("success", False)) and proc.returncode == 0
+        except subprocess.TimeoutExpired:
+            is_ok = False
+            res_data = {"error": "Timeout 75s sur le portail ATS (finalisation manuelle rapide)"}
         except Exception as e:
             is_ok = False
             res_data = {"error": str(e)}
