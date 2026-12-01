@@ -1049,6 +1049,61 @@ class LinkedInBrowserAgent:
             pass
         return None
 
+    @staticmethod
+    def extract_emails_from_text(text: str = "") -> List[str]:
+        """Extrait les adresses email de contact recruteur valides depuis une description d'offre."""
+        raw_emails = re.findall(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}", text or "")
+        ignored = (
+            "noreply", "no-reply", "donotreply", "example.com", "linkedin.com",
+            "privacy@", "gdpr@", "dpo@", "legal@", "support@", "badroudinebacar@",
+            "abuse@", "security@", "press@", "media@",
+        )
+        valid: List[str] = []
+        for em in raw_emails:
+            em_low = em.lower().strip()
+            if any(ig in em_low for ig in ignored):
+                continue
+            if em_low not in valid:
+                valid.append(em.strip())
+        return valid
+
+    def extract_recruiter_contact(self, desc: str = "") -> Dict[str, str]:
+        """
+        Extrait les coordonnées réelles du recruteur / hiring manager depuis la page LinkedIn
+        ('Meet the hiring team' / 'Rencontrez l'équipe de recrutement') et/ou un email dans l'offre.
+        Retourne {} si aucun contact exploitable (email ou profil LinkedIn) n'est trouvé.
+        """
+        contact: Dict[str, str] = {}
+        emails = self.extract_emails_from_text(desc)
+        if emails:
+            contact["email"] = emails[0]
+
+        if self.page:
+            try:
+                hirer_selectors = [
+                    ".hirer-card__hirer-information a[href*='/in/']",
+                    ".jobs-poster__name-link[href*='/in/']",
+                    "div[class*='hirer'] a[href*='/in/']",
+                    "section:has-text('Meet the hiring team') a[href*='/in/']",
+                    "section:has-text('équipe de recrutement') a[href*='/in/']",
+                ]
+                for sel in hirer_selectors:
+                    el = self.page.locator(sel).first
+                    if el.count() > 0:
+                        href = (el.get_attribute("href") or "").split("?")[0].strip()
+                        name = (el.inner_text() or "").strip().splitlines()[0] if el.is_visible() else ""
+                        if href and "/in/" in href:
+                            if href.startswith("/"):
+                                href = f"https://www.linkedin.com{href}"
+                            contact["linkedin_url"] = href
+                            if name:
+                                contact["name"] = name[:80]
+                            break
+            except Exception:
+                pass
+
+        return contact if (contact.get("email") or contact.get("linkedin_url")) else {}
+
     def extract_posted_age_hours(self) -> Optional[float]:
         """Extrait l'âge de publication (en heures) affiché dans l'en-tête de la page détail LinkedIn."""
         if not self.page:
@@ -1426,6 +1481,7 @@ class LinkedInBrowserAgent:
         cover_letter_pdf_path: Optional[str] = None,
         dry_run: bool = False,
         screenshots_dir: Optional[str] = None,
+        qa_solver: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """
         Exécute le workflow complet 'Candidature simplifiée' :
@@ -1648,9 +1704,10 @@ class LinkedInBrowserAgent:
                 except Exception as up_err:
                     print(f"      ⚠️ Note upload: {up_err}")
 
-            # C. Champs texte & numériques (Expérience, Disponibilité Mars 2027, Visa UE, LinkedIn/GitHub, Salaire)
+            # C. Champs texte & numériques (Expérience, Disponibilité Mars 2027, Visa UE, LinkedIn/GitHub, Salaire + Fallback Q&A IA)
             custom_answers = job_info.get("custom_application_answers") or {}
-            num_inputs = (modal or self.page).locator("input[type='text'], input[type='number'], input[type='url'], input[type='date']").all()
+            llm_qa_calls = 0
+            num_inputs = (modal or self.page).locator("input[type='text'], input[type='number'], input[type='url'], input[type='date'], textarea").all()
             for n_in in num_inputs:
                 try:
                     if not n_in.is_visible() or n_in.input_value():
@@ -1658,7 +1715,10 @@ class LinkedInBrowserAgent:
                     lbl = (n_in.get_attribute("aria-label") or "").lower()
                     in_type = (n_in.get_attribute("type") or "text").lower()
                     parent_text = (n_in.locator("xpath=..").inner_text() or "").lower()
-                    combined_label = f"{lbl} {parent_text}"
+                    combined_label = f"{lbl} {parent_text}".strip()
+
+                    if any(skip in combined_label for skip in ("phone", "téléphone", "email", "first name", "last name", "prénom", "nom de famille")):
+                        continue
 
                     if "years" in combined_label or "années" in combined_label or "expérience" in combined_label:
                         n_in.fill("2")
@@ -1682,6 +1742,18 @@ class LinkedInBrowserAgent:
                         n_in.fill("1500")
                     elif any(w in combined_label for w in ("city", "ville")) and "code" not in combined_label:
                         n_in.fill("Calais, France")
+                    elif qa_solver is not None and llm_qa_calls < 4 and len(combined_label) >= 6:
+                        q_clean = combined_label.splitlines()[0][:180]
+                        ans = qa_solver(
+                            question_text=q_clean,
+                            job_title=title,
+                            company=company,
+                            field_type="number" if in_type == "number" else "text",
+                        )
+                        if ans:
+                            n_in.fill(ans)
+                            llm_qa_calls += 1
+                            print(f"      🧠 [Q&A IA] '{q_clean[:45]}' -> {ans[:55]}")
                 except Exception:
                     pass
 

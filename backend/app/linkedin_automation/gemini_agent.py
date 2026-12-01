@@ -1137,3 +1137,104 @@ Cordialement,
         doc.build(elements)
         print(f"📄 [PDF] Lettre de motivation générée ({language.upper()}) : {pdf_path}")
         return pdf_path
+
+    # =========================================================================
+    # FALLBACK Q&A FORMULAIRES (CHAMPS IMPRÉVUS) + MESSAGE D'APPROCHE HUMAIN
+    # =========================================================================
+
+    def answer_form_question(
+        self,
+        question_text: str,
+        job_title: str,
+        company: str,
+        field_type: str = "text",
+    ) -> Optional[str]:
+        """
+        Résout dynamiquement une question imprévue d'un formulaire Easy Apply / ATS
+        à partir du Ground Truth vérifié de Badroudine (appelé uniquement en dernier recours).
+        """
+        q = (question_text or "").strip()
+        if not q or len(q) < 4 or not self.api_key:
+            return None
+
+        numeric_rule = (
+            "Output ONLY a single integer or short number (e.g. 2 or 1500), nothing else."
+            if field_type == "number"
+            else "Output ONLY a crisp, direct answer (1-2 short factual sentences max, or a short value like 'March 2027'). No bullet points, no markdown, no em-dashes."
+        )
+
+        prompt = f"""You are filling a job application form field on behalf of Badroudine Bacar.
+GROUND TRUTH (DO NOT INVENT FACTS):
+- Final-year MSc Computer Science & AI engineering student (ING3) at EILCO, Calais, France (graduating 2027), CPGE TSI background.
+- French / EU Citizen (full right to work in EU/EEA/Switzerland without visa sponsorship).
+- Available full-time starting March 2027 for a 6-month end-of-studies internship (PFE / Master's thesis).
+- Languages: French (Native), English (C1, TOEIC 905/990). German/Dutch: None.
+- Stack: Python, C#, TypeScript, SQL, PHP, PyTorch, TensorFlow Lite, Hugging Face, RAG/LLM, OpenCV, ML Kit OCR, FastAPI, .NET Core, Angular, Docker, GCP, Supabase, Git.
+- Experience: Founder & Lead Developer at Etiquette Jaune (Jun-Sep 2026, mobile OCR + Firebase/TypeScript), Antigravity (LLM/RAG pipeline with Gemini + Pydantic), VectorWord (FastAPI Word2Vec semantic search), EILCO PIC (SQL/PostgreSQL), Draw1 (C# .NET Core + Angular).
+- Notice period: None / available March 2027. Expected internship stipend: 1500 EUR/month (flexible).
+
+TARGET JOB: {job_title} at {company}
+FORM QUESTION: "{q}"
+
+{numeric_rule}"""
+
+        ans = self._call_gemini(prompt, json_mode=False, temperature=0.15)
+        if not ans:
+            return None
+        ans = ans.strip().strip('"').strip("'").replace("—", "-").replace("**", "")
+        if field_type == "number":
+            m = re.search(r"\d+(?:[.,]\d+)?", ans)
+            return m.group(0) if m else "2"
+        return ans[:380]
+
+    def generate_short_outreach(
+        self,
+        company: str,
+        job_title: str,
+        recruiter_name: str,
+        job_description: str,
+        language: str = "en",
+    ) -> str:
+        """
+        Génère un message d'approche humain court (3-4 lignes, sans puces ni gras ni tiret cadratin)
+        UNIQUEMENT lorsqu'un contact recruteur réel (email ou profil LinkedIn) a été extrait.
+        """
+        first_name = (recruiter_name or "").strip().split()[0] if recruiter_name else ""
+        is_fr = language == "fr"
+
+        if not self.api_key:
+            if is_fr:
+                greet = f"Bonjour {first_name}," if first_name else "Bonjour,"
+                return (
+                    f"{greet}\n\n"
+                    f"Je viens de postuler au stage {job_title} chez {company} pour mars 2027 (6 mois, dernière année EILCO parcours IA). "
+                    f"Mes projets en Python, LLM/RAG et développement full stack collent directement à ce que vous recherchez. "
+                    f"Je serais ravi d'en discuter quelques minutes si mon profil correspond à vos besoins.\n\n"
+                    f"Bien cordialement,\nBadroudine Bacar"
+                )
+            greet = f"Hi {first_name}," if first_name else "Hello,"
+            return (
+                f"{greet}\n\n"
+                f"I just applied for the {job_title} role at {company} for a 6-month internship starting March 2027 (final-year AI engineering student at EILCO, EU citizen). "
+                f"My work on LLM/RAG pipelines, Computer Vision, and FastAPI/.NET backends aligns directly with your team's stack. "
+                f"I would be glad to connect briefly if my background fits what you are looking for.\n\n"
+                f"Best regards,\nBadroudine Bacar"
+            )
+
+        lang_rule = "Write in natural, human FRENCH." if is_fr else "Write in natural, human ENGLISH."
+        prompt = f"""Write a short, genuine direct outreach message (3 to 4 lines max, under 95 words) from Badroudine Bacar to {recruiter_name or 'the hiring manager'} about the {job_title} internship at {company}.
+STRICT STYLE RULES:
+- {lang_rule}
+- NO bullet points, NO bold text, NO markdown, NO em-dashes ("—"), NO robotic buzzwords ("passionate", "synergy", "cutting-edge", "thrilled").
+- Mention availability: March 2027 for 6 months (final-year AI engineering student at EILCO, EU citizen).
+- Pick 1 or 2 real matching projects ONLY from: Etiquette Jaune (OCR + Firebase/TS), Antigravity (Gemini LLM/RAG + local LLM), VectorWord (FastAPI Word2Vec + Docker/Next.js), EILCO PIC (PostgreSQL), Draw1 (C# .NET Core + Angular).
+- Sound like a real engineering student writing directly, not an AI template.
+
+JOB EXCERPT:
+{job_description[:1400]}"""
+
+        raw = self._call_gemini(prompt, json_mode=False, temperature=0.3)
+        if not raw:
+            return ""
+        cleaned = raw.strip().replace("—", ",").replace("**", "").replace("•", "").replace("- ", "")
+        return cleaned[:950]

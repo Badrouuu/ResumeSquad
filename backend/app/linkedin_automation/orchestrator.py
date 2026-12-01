@@ -37,12 +37,14 @@ from .supabase_sync import SupabaseSync
 DOMAIN_PRIORITIES = [
     {"prio": 1, "domain": "IA / Intelligence Artificielle", "kw": '"Artificial Intelligence" Intern'},
     {"prio": 2, "domain": "Agentic AI / LLM Agents", "kw": '"Agentic" OR "AI Agents" OR "LLM" Intern'},
-    {"prio": 3, "domain": "Computer Vision", "kw": '"Computer Vision" OR "Image Processing" Intern'},
-    {"prio": 4, "domain": "Machine Learning & Deep Learning", "kw": '"Machine Learning" OR "Deep Learning" Intern'},
-    {"prio": 5, "domain": "Cloud & MLOps & Déploiement", "kw": '"Cloud" OR "DevOps" OR "MLOps" Intern'},
-    {"prio": 6, "domain": "Software Engineering (Python / C++)", "kw": '"Software Engineer" OR "Python Developer" Intern'},
-    {"prio": 7, "domain": "Full Stack / Backend / Frontend", "kw": '"Full Stack" OR "Backend" OR "Frontend" Intern'},
-    {"prio": 8, "domain": "Data Science & Data Engineering", "kw": '"Data Science" OR "Data Engineer" Intern'},
+    {"prio": 3, "domain": "Master Thesis / MSc Thesis AI & ML", "kw": '"Master Thesis" OR "MSc Thesis" "AI" OR "Machine Learning"'},
+    {"prio": 4, "domain": "Computer Vision", "kw": '"Computer Vision" OR "Image Processing" Intern'},
+    {"prio": 5, "domain": "Machine Learning & Deep Learning", "kw": '"Machine Learning" OR "Deep Learning" Intern'},
+    {"prio": 6, "domain": "Stage IA / ML (Suisse, Lux, Belgique)", "kw": '"Stage" "Intelligence Artificielle" OR "Machine Learning"'},
+    {"prio": 7, "domain": "Cloud & MLOps & Déploiement", "kw": '"Cloud" OR "DevOps" OR "MLOps" Intern'},
+    {"prio": 8, "domain": "Software Engineering (Python / C#)", "kw": '"Software Engineer" OR "Python Developer" Intern'},
+    {"prio": 9, "domain": "Full Stack / Backend / Graduation Internship", "kw": '"Full Stack" OR "Backend" OR "Graduation Internship"'},
+    {"prio": 10, "domain": "Data Science & Data Engineering", "kw": '"Data Science" OR "Data Engineer" Intern'},
 ]
 
 
@@ -701,6 +703,19 @@ class LinkedInEasyApplyOrchestrator:
             job["custom_application_answers"] = cv_data.get("custom_application_answers") or {}
             job["priority_score"] = cv_data.get("priority_score", 7)
 
+            # Extraction des coordonnées recruteur + message d'approche UNIQUEMENT si contact trouvé ET priorité >= 8
+            recruiter_contact = self.browser_agent.extract_recruiter_contact(desc)
+            outreach_message = ""
+            if recruiter_contact and job["priority_score"] >= 8:
+                outreach_message = self.gemini_agent.generate_short_outreach(
+                    company=company,
+                    job_title=title,
+                    recruiter_name=recruiter_contact.get("name", ""),
+                    job_description=desc,
+                    language=offer_lang,
+                )
+                print(f"   👤 [Contact Recruteur Détecté] {recruiter_contact} -> Message d'approche court préparé pour Discord !")
+
             # 5. Compilation du CV PDF 1-page sur-mesure + génération de la lettre de motivation (UNIQUEMENT après Stage 1 PASS)
             import re
             clean_comp_slug = re.sub(r'[^a-zA-Z0-9]', '_', company).strip('_')[:32]
@@ -787,13 +802,14 @@ class LinkedInEasyApplyOrchestrator:
                     print(f"   ⚠️ Erreur exécution externe Playwright : {ext_err}")
                     result = {"success": False, "error": str(ext_err), "portal_url": ext_url}
             else:
-                # 3b. Postulation automatique LinkedIn Easy Apply via Playwright
+                # 3b. Postulation automatique LinkedIn Easy Apply via Playwright (+ Fallback Q&A IA)
                 result = self.browser_agent.submit_easy_apply(
                     job_info=job,
                     cv_pdf_path=active_cv_path,
                     cover_letter_pdf_path=letter_pdf_path,
                     dry_run=self.dry_run,
                     screenshots_dir=str(self.screenshots_dir),
+                    qa_solver=self.gemini_agent.answer_form_question,
                 )
 
             # Si l'utilisateur a rejeté l'opportunité lors de l'arbitrage
@@ -830,6 +846,8 @@ class LinkedInEasyApplyOrchestrator:
                     dry_run=self.dry_run,
                     cv_name=company_cv_name,
                     priority_score=job.get("priority_score"),
+                    recruiter_contact=recruiter_contact,
+                    outreach_message=outreach_message,
                 )
 
                 # Enregistrement atomique dans l'historique LinkedIn ET le CRM Web Tracker
@@ -865,6 +883,8 @@ class LinkedInEasyApplyOrchestrator:
                     screenshot_path=screenshot_path,
                     cv_name=company_cv_name,
                     priority_score=job.get("priority_score"),
+                    recruiter_contact=recruiter_contact,
+                    outreach_message=outreach_message,
                 )
 
                 applied_identifiers.add(job_id)

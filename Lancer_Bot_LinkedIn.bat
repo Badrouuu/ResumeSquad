@@ -69,14 +69,15 @@ echo  [1] Mode 100%% AUTONOME 24/7 Europe + UE [Daemon silencieux toutes les 60 
 echo  [2] Mode Volume MAX Europe + UE [1 cycle visible, 25 offres, Priorite IA vers Data, Regle 6]
 echo  [3] Mode Easy Apply Exclusif Europe [100%% sur LinkedIn, 1 cycle, Priorite IA vers Data]
 echo  [4] Mode Cible Suisse + Luxembourg [Scanne Suisse PUIS Luxembourg, 7 jours, 25 offres chacun]
-echo  [5] Mode Simulation Dry-Run Europe [Sans envoi reel, audit des formulaires et offres]
-echo  [6] Connexion Manuelle / Verification Session LinkedIn [Fenetre ouverte]
-echo  [7] Lancer le Dashboard Web [Next.js sur http://localhost:3000]
-echo  [8] Diagnostiquer / Reinstaller les dependances sur ce PC
-echo  [9] Quitter
+echo  [5] Mode Startups IA Europe [Greenhouse + Lever API direct, formulaires 1-page sans login !]
+echo  [6] Mode Simulation Dry-Run Europe [Sans envoi reel, audit des formulaires et offres]
+echo  [7] Connexion Manuelle / Verification Session LinkedIn [Fenetre ouverte]
+echo  [8] Lancer le Dashboard Web [Next.js sur http://localhost:3000]
+echo  [9] Diagnostiquer / Reinstaller les dependances sur ce PC
+echo  [0] Quitter
 echo.
 set "choice="
-set /p choice="Votre choix (1-9) : "
+set /p choice="Votre choix (0-9) : "
 
 if "%choice%"=="1" (
     echo.
@@ -116,13 +117,21 @@ if "%choice%"=="4" (
 )
 if "%choice%"=="5" (
     echo.
+    echo [*] Lancement du Mode Startups IA Europe [Greenhouse + Lever, formulaires 1-page sans login]...
+    %PY_CMD% backend\run_ats_boards.py --max-apps 15
+    echo.
+    pause
+    goto menu
+)
+if "%choice%"=="6" (
+    echo.
     echo [*] Lancement en mode simulation Dry-Run Europe [Sans envoi reel, Stage 1+2, Regle 6]...
     %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Europe" --keywords "all" --time-filter 24h --dry-run --exclude-france --under-10-applicants
     echo.
     pause
     goto menu
 )
-if "%choice%"=="6" (
+if "%choice%"=="7" (
     echo.
     echo [*] Ouverture du navigateur Chromium pour connexion LinkedIn...
     echo [*] Gardez la fenetre ouverte pour valider le code 2FA / e-mail si demande.
@@ -131,7 +140,7 @@ if "%choice%"=="6" (
     pause
     goto menu
 )
-if "%choice%"=="7" (
+if "%choice%"=="8" (
     echo.
     echo [*] Demarrage du serveur web local Next.js...
     pushd "%~dp0frontend"
@@ -141,7 +150,7 @@ if "%choice%"=="7" (
     pause
     goto menu
 )
-if "%choice%"=="8" (
+if "%choice%"=="9" (
     echo.
     echo [*] Reinstallation complete des dependances Python et Playwright...
     %PY_CMD% -m pip install --upgrade -r backend\requirements.txt
@@ -151,12 +160,12 @@ if "%choice%"=="8" (
     pause
     goto menu
 )
-if "%choice%"=="9" (
+if "%choice%"=="0" (
     exit /b 0
 )
 
 echo.
-echo [!] Choix "%choice%" non reconnu. Veuillez choisir un chiffre entre 1 et 9.
+echo [!] Choix "%choice%" non reconnu. Veuillez choisir un chiffre entre 0 et 9.
 echo.
 pause
 goto menu

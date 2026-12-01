@@ -80,6 +80,8 @@ class DiscordNotifier:
         screenshot_path: Optional[str] = None,
         cv_name: Optional[str] = None,
         priority_score: Optional[int] = None,
+        recruiter_contact: Optional[Dict[str, str]] = None,
+        outreach_message: Optional[str] = None,
     ) -> bool:
         """
         Envoie une alerte humaine et claire sur le salon des actions manuelles (#actions-manuelles).
@@ -103,6 +105,25 @@ class DiscordNotifier:
             {"name": "📄 CV Sur-Mesure Dédié", "value": f"📄 **`{used_cv}`**", "inline": False},
             {"name": "⚠️ Raison du Garde-Fou", "value": f"🛡️ {reason}", "inline": False},
         ]
+        if recruiter_contact and (recruiter_contact.get("email") or recruiter_contact.get("linkedin_url")):
+            c_parts = []
+            if recruiter_contact.get("name"):
+                c_parts.append(f"**{recruiter_contact['name']}**")
+            if recruiter_contact.get("email"):
+                c_parts.append(f"📧 `{recruiter_contact['email']}`")
+            if recruiter_contact.get("linkedin_url"):
+                c_parts.append(f"🔗 [Profil LinkedIn]({recruiter_contact['linkedin_url']})")
+            fields.append({
+                "name": "👤 Contact Recruteur Détecté",
+                "value": " | ".join(c_parts),
+                "inline": False,
+            })
+            if outreach_message:
+                fields.append({
+                    "name": "✉️ Message d'Approche Prêt à Copier",
+                    "value": f"```\n{outreach_message[:950]}\n```",
+                    "inline": False,
+                })
         if direct_portal:
             fields.append({
                 "name": "👉 Lien Direct vers le Portail",
@@ -152,6 +173,8 @@ class DiscordNotifier:
         dry_run: bool = False,
         cv_name: Optional[str] = None,
         priority_score: Optional[int] = None,
+        recruiter_contact: Optional[Dict[str, str]] = None,
+        outreach_message: Optional[str] = None,
     ) -> bool:
         """
         Envoie un rapport humain et motivant sur le salon des candidatures soumises (#candidatures-soumises).
@@ -174,6 +197,25 @@ class DiscordNotifier:
             {"name": "🎯 Conformité ATS & STAR", "value": "✅ 92/100 (Optimisé IA & Mots-clés)", "inline": True},
             {"name": "⏱️ Horodatage Envoi", "value": datetime.now().strftime("%d/%m/%Y à %H:%M:%S"), "inline": True},
         ]
+        if recruiter_contact and (recruiter_contact.get("email") or recruiter_contact.get("linkedin_url")):
+            c_parts = []
+            if recruiter_contact.get("name"):
+                c_parts.append(f"**{recruiter_contact['name']}**")
+            if recruiter_contact.get("email"):
+                c_parts.append(f"📧 `{recruiter_contact['email']}`")
+            if recruiter_contact.get("linkedin_url"):
+                c_parts.append(f"🔗 [Profil LinkedIn]({recruiter_contact['linkedin_url']})")
+            fields.append({
+                "name": "👤 Contact Recruteur Détecté",
+                "value": " | ".join(c_parts),
+                "inline": False,
+            })
+            if outreach_message:
+                fields.append({
+                    "name": "✉️ Message d'Approche Prêt à Copier",
+                    "value": f"```\n{outreach_message[:950]}\n```",
+                    "inline": False,
+                })
         if job_url:
             fields.append({
                 "name": "🔗 Annonce Officielle",
