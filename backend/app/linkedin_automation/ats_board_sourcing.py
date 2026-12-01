@@ -313,6 +313,10 @@ def run_ats_boards_cycle(
         gemini.export_tailored_cv_pdf(cv_data, output_path=cv_path, language=lang)
 
         letter_text = gemini.generate_cover_letter(desc, title, company, language=lang)
+        letter_pdf_path = gemini.export_pdf(
+            letter_text, title, company, output_dir=str(output_dir), language=lang
+        )
+        print(f"   ✉️ [Lettre PDF Compilée] {os.path.basename(letter_pdf_path)}")
         temp_letter = output_dir / f"letter_ats_{jid}.txt"
         temp_letter.write_text(letter_text, encoding="utf-8")
         temp_res = output_dir / f"res_ats_{jid}_{uuid.uuid4().hex[:6]}.json"
