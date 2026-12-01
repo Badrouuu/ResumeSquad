@@ -79,6 +79,7 @@ class DiscordNotifier:
         reason: str = "Action manuelle requise (Portail externe complexe ou compte obligatoire)",
         screenshot_path: Optional[str] = None,
         cv_name: Optional[str] = None,
+        priority_score: Optional[int] = None,
     ) -> bool:
         """
         Envoie une alerte humaine et claire sur le salon des actions manuelles (#actions-manuelles).
@@ -91,10 +92,13 @@ class DiscordNotifier:
 
         direct_portal = portal_url or job_url
         used_cv = cv_name or f"CV_Badroudine_Bacar_{company.replace(' ', '_')}.pdf"
+        is_top_prio = isinstance(priority_score, int) and priority_score >= 8
+        prio_badge = f"🔥 PRIORITÉ HAUTE ({priority_score}/10)" if is_top_prio else (f"⭐ Score IA : {priority_score}/10" if priority_score else "Standard")
 
         fields = [
             {"name": "🏢 Entreprise", "value": f"**{company}**", "inline": True},
             {"name": "💼 Intitulé du Poste", "value": title, "inline": True},
+            {"name": "🎯 Priorité Stage 1", "value": prio_badge, "inline": True},
             {"name": "🌍 Localisation", "value": location or "International / Suisse / Luxembourg", "inline": True},
             {"name": "📄 CV Sur-Mesure Dédié", "value": f"📄 **`{used_cv}`**", "inline": False},
             {"name": "⚠️ Raison du Garde-Fou", "value": f"🛡️ {reason}", "inline": False},
@@ -117,15 +121,16 @@ class DiscordNotifier:
             "inline": True,
         })
 
+        title_prefix = f"🔥 [PRIORITÉ {priority_score}/10 - Action Manuelle]" if is_top_prio else "🛑 [Action Manuelle Requise]"
         embed = {
-            "title": f"🛑 [Action Manuelle Requise] {company} — {title}",
+            "title": f"{title_prefix} {company} — {title}",
             "description": (
                 f"👋 **Badroudine, ton intervention est requise pour finaliser cette offre !**\n\n"
                 f"L'agent autonome a analysé l'opportunité et préparé ton CV sur-mesure (**`{used_cv}`**). "
                 f"Cependant, le portail recruteur exige une saisie manuelle (**{reason}**).\n\n"
                 f"💡 **Pas de panique :** Ton profil est prêt, clique sur le lien ci-dessous pour déposer ton dossier !"
             ),
-            "color": 0xf59e0b,  # Orange / Ambre
+            "color": 0xef4444 if is_top_prio else 0xf59e0b,
             "fields": fields,
             "footer": {"text": "ResumeSquad • Salon Actions Manuelles & Obstacles ATS"},
             "timestamp": datetime.utcnow().isoformat() + "Z",
@@ -146,6 +151,7 @@ class DiscordNotifier:
         next_delay_seconds: int = 240,
         dry_run: bool = False,
         cv_name: Optional[str] = None,
+        priority_score: Optional[int] = None,
     ) -> bool:
         """
         Envoie un rapport humain et motivant sur le salon des candidatures soumises (#candidatures-soumises).
@@ -155,7 +161,8 @@ class DiscordNotifier:
             print("ℹ️ [Discord] Aucun webhook valide configuré. Notification passée.")
             return False
 
-        tag = "🧪 [Simulation Dry-Run]" if dry_run else "🎉 [Candidature Soumise avec Succès]"
+        score_suffix = f" [Score {priority_score}/10]" if priority_score else ""
+        tag = f"🧪 [Simulation Dry-Run]{score_suffix}" if dry_run else f"🎉 [Candidature Soumise]{score_suffix}"
         color = 0x3b82f6 if dry_run else 0x10b981
         used_cv = cv_name or f"CV_Badroudine_Bacar_{company.replace(' ', '_')}.pdf"
 

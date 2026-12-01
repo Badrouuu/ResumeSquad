@@ -9,10 +9,10 @@ cd /d "%~dp0"
 
 :menu
 echo ====================================================================
-echo    ResumeSquad - Agent Autonome LinkedIn [Mode Volume Europe + UE]
+echo    ResumeSquad - Agent Autonome LinkedIn [Pipeline Two-Stage]
 echo    Couverture : Toute l'Union Europeenne + Suisse [France Exclue - EILCO]
 echo    Priorite   : IA / Agentic / Vision / ML / Cloud / Dev / Data
-echo    Filtres    : Anglais Uniquement, Offres Remunerees, Concurrence max 35
+echo    Filtres    : Stage 1 Gatekeeper, Regle 6 (ATS externes autorises), CV Stateless
 echo ====================================================================
 
 rem 1. Verification de Python (support python et py launcher)
@@ -65,51 +65,64 @@ if "%HAS_SESSION%"=="0" (
 )
 
 echo.
-echo  [1] Mode Volume MAX Europe + UE [Priorite IA vers Data, 25 offres, 24h auto-7j, Remunere, Anglais]
-echo  [2] Mode Easy Apply Exclusif Europe [100%% sur LinkedIn, 24h auto-7j, Priorite IA vers Data, max 35 clics]
-echo  [3] Mode Cible Suisse + Luxembourg [25 offres, 7 jours, Priorite IA vers Data, max 35 clics]
-echo  [4] Mode Simulation Dry-Run Europe [Sans envoi reel, audit des formulaires et offres]
-echo  [5] Connexion Manuelle / Verification Session LinkedIn [Fenetre ouverte]
-echo  [6] Lancer le Dashboard Web [Next.js sur http://localhost:3000]
-echo  [7] Diagnostiquer / Reinstaller les dependances sur ce PC
-echo  [8] Quitter
+echo  [1] Mode 100%% AUTONOME 24/7 Europe + UE [Daemon silencieux toutes les 60 min, delais humains, Regle 6]
+echo  [2] Mode Volume MAX Europe + UE [1 cycle visible, 25 offres, Priorite IA vers Data, Regle 6]
+echo  [3] Mode Easy Apply Exclusif Europe [100%% sur LinkedIn, 1 cycle, Priorite IA vers Data]
+echo  [4] Mode Cible Suisse + Luxembourg [Scanne Suisse PUIS Luxembourg, 7 jours, 25 offres chacun]
+echo  [5] Mode Simulation Dry-Run Europe [Sans envoi reel, audit des formulaires et offres]
+echo  [6] Connexion Manuelle / Verification Session LinkedIn [Fenetre ouverte]
+echo  [7] Lancer le Dashboard Web [Next.js sur http://localhost:3000]
+echo  [8] Diagnostiquer / Reinstaller les dependances sur ce PC
+echo  [9] Quitter
 echo.
 set "choice="
-set /p choice="Votre choix (1-8) : "
+set /p choice="Votre choix (1-9) : "
 
 if "%choice%"=="1" (
     echo.
-    echo [*] Lancement du Mode Volume MAX Europe + UE [Priorite P1-P8, 25 candidatures, max 35 clics, Anglais, Remunere]...
-    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Europe" --keywords "all" --time-filter 24h --max-apps 25 --turbo --exclude-france --under-10-applicants --max-applicants 35
+    echo [*] Demarrage du Mode 100%% AUTONOME 24/7 [Headless Daemon 60 min, delais 25-55s, Regle 6]...
+    echo [*] Appuyez sur Ctrl+C pour arreter proprement le worker autonome.
+    %PY_CMD% backend\run_linkedin_easy_apply.py --daemon --headless --interval 60 --all-jobs --location "Europe" --keywords "all" --time-filter 24h --max-apps 15 --min-delay 25 --max-delay 55 --exclude-france --under-10-applicants
     echo.
     pause
     goto menu
 )
 if "%choice%"=="2" (
     echo.
-    echo [*] Lancement du Mode Easy Apply Exclusif Europe [Priorite P1-P8, max 35 clics, Anglais, Remunere]...
-    %PY_CMD% backend\run_linkedin_easy_apply.py --once --location "Europe" --keywords "all" --time-filter 24h --max-apps 25 --turbo --exclude-france --under-10-applicants --max-applicants 35
+    echo [*] Lancement du Mode Volume MAX Europe + UE [Priorite P1-P8, 25 candidatures, Stage 1+2, Regle 6]...
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Europe" --keywords "all" --time-filter 24h --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --under-10-applicants
     echo.
     pause
     goto menu
 )
 if "%choice%"=="3" (
     echo.
-    echo [*] Lancement du Mode Cible Suisse + Luxembourg [7 jours, Priorite P1-P8, 25 candidatures, max 35 clics]...
-    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Suisse" --keywords "all" --time-filter week --max-apps 25 --turbo --exclude-france --under-10-applicants --max-applicants 35
+    echo [*] Lancement du Mode Easy Apply Exclusif Europe [Priorite P1-P8, 100%% LinkedIn, Stage 1+2]...
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --location "Europe" --keywords "all" --time-filter 24h --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --under-10-applicants
     echo.
     pause
     goto menu
 )
 if "%choice%"=="4" (
     echo.
-    echo [*] Lancement en mode simulation Dry-Run Europe [Sans envoi reel, max 35 clics, Anglais, Remunere]...
-    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Europe" --keywords "all" --time-filter 24h --dry-run --exclude-france --under-10-applicants --max-applicants 35
+    echo [*] [1/2] Lancement du scan cible SUISSE [7 jours, Priorite P1-P8, 25 offres]...
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Suisse" --keywords "all" --time-filter week --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --under-10-applicants
+    echo.
+    echo [*] [2/2] Lancement du scan cible LUXEMBOURG [7 jours, Priorite P1-P8, 25 offres]...
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Luxembourg" --keywords "all" --time-filter week --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --under-10-applicants
     echo.
     pause
     goto menu
 )
 if "%choice%"=="5" (
+    echo.
+    echo [*] Lancement en mode simulation Dry-Run Europe [Sans envoi reel, Stage 1+2, Regle 6]...
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Europe" --keywords "all" --time-filter 24h --dry-run --exclude-france --under-10-applicants
+    echo.
+    pause
+    goto menu
+)
+if "%choice%"=="6" (
     echo.
     echo [*] Ouverture du navigateur Chromium pour connexion LinkedIn...
     echo [*] Gardez la fenetre ouverte pour valider le code 2FA / e-mail si demande.
@@ -118,7 +131,7 @@ if "%choice%"=="5" (
     pause
     goto menu
 )
-if "%choice%"=="6" (
+if "%choice%"=="7" (
     echo.
     echo [*] Demarrage du serveur web local Next.js...
     pushd "%~dp0frontend"
@@ -128,7 +141,7 @@ if "%choice%"=="6" (
     pause
     goto menu
 )
-if "%choice%"=="7" (
+if "%choice%"=="8" (
     echo.
     echo [*] Reinstallation complete des dependances Python et Playwright...
     %PY_CMD% -m pip install --upgrade -r backend\requirements.txt
@@ -138,12 +151,12 @@ if "%choice%"=="7" (
     pause
     goto menu
 )
-if "%choice%"=="8" (
+if "%choice%"=="9" (
     exit /b 0
 )
 
 echo.
-echo [!] Choix "%choice%" non reconnu. Veuillez choisir un chiffre entre 1 et 8.
+echo [!] Choix "%choice%" non reconnu. Veuillez choisir un chiffre entre 1 et 9.
 echo.
 pause
 goto menu

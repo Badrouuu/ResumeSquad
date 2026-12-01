@@ -66,24 +66,34 @@ class LLMClient:
         if system_instruction:
             config.system_instruction = system_instruction
 
-        @retry(
-            reraise=True,
-            stop=stop_after_attempt(4),
-            wait=wait_exponential(multiplier=2, min=2, max=10),
-            retry=retry_if_exception(is_retryable_error),
-        )
-        def _call_gemini_sync():
-            return self._client.models.generate_content(
-                model=self.model,
-                contents=prompt,
-                config=config,
-            )
+        models_to_try = []
+        for m in [self.model, "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.5-flash"]:
+            if m and m not in models_to_try:
+                models_to_try.append(m)
 
-        try:
-            # Exécution dans un threadpool pour ne pas bloquer l'event loop asynchrone
-            response = await asyncio.to_thread(_call_gemini_sync)
-            raw_text = response.text
-            return response_schema.model_validate_json(raw_text)
-        except Exception as e:
-            logger.error(f"Erreur lors de la génération structurée : {e}")
-            raise e
+        last_err: Optional[Exception] = None
+        for target_model in models_to_try:
+            @retry(
+                reraise=True,
+                stop=stop_after_attempt(3),
+                wait=wait_exponential(multiplier=2, min=1, max=8),
+                retry=retry_if_exception(is_retryable_error),
+            )
+            def _call_gemini_sync():
+                return self._client.models.generate_content(
+                    model=target_model,
+                    contents=prompt,
+                    config=config,
+                )
+
+            try:
+                response = await asyncio.to_thread(_call_gemini_sync)
+                raw_text = response.text
+                return response_schema.model_validate_json(raw_text)
+            except Exception as e:
+                last_err = e
+                logger.warning(f"Échec sur modèle {target_model} ({e}), tentative modèle de secours...")
+                continue
+
+        logger.error(f"Erreur lors de la génération structurée (tous modèles épuisés) : {last_err}")
+        raise last_err if last_err else RuntimeError("Échec génération LLM")

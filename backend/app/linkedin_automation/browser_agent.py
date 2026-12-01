@@ -1299,6 +1299,77 @@ class LinkedInBrowserAgent:
         return None
 
     @staticmethod
+    def _choose_select_option(question_text: str, options: List[Tuple[str, str]]) -> Optional[str]:
+        """
+        Sélection sémantique d'une option dans un <select> LinkedIn Easy Apply.
+        Évite le bug critique qui sélectionnait index=1 ('None') pour l'anglais (TOEIC 905 C1).
+        """
+        valid_opts = [
+            (val, lbl)
+            for (val, lbl) in options
+            if lbl.strip()
+            and not any(ph in lbl.lower() for ph in ("select an option", "sélectionnez", "choose", "please select", "auswählen"))
+        ]
+        if not valid_opts:
+            return None
+
+        q = (question_text or "").lower()
+
+        def _pick_by_keywords(keywords: Tuple[str, ...]) -> Optional[str]:
+            for kw in keywords:
+                for val, lbl in valid_opts:
+                    if kw in lbl.lower() or kw in (val or "").lower():
+                        return val
+            return None
+
+        # 1. Niveau d'anglais -> C1 / Full professional / Fluent (JAMAIS 'None')
+        if any(w in q for w in ("english", "anglais", "englisch")):
+            chosen = _pick_by_keywords((
+                "full professional", "professional working", "professional",
+                "fluent", "c1", "advanced", "bilingual", "native", "courant", "verhandlungssicher",
+            ))
+            if chosen is not None:
+                return chosen
+
+        # 2. Niveau de français -> Native / Bilingual
+        if any(w in q for w in ("french", "français", "francais", "französisch")):
+            chosen = _pick_by_keywords((
+                "native", "bilingual", "langue maternelle", "maternelle",
+                "c2", "fluent", "full professional", "professional",
+            ))
+            if chosen is not None:
+                return chosen
+
+        # 3. Autres langues locales non maîtrisées -> honnête (None / Elementary)
+        if any(w in q for w in ("german", "deutsch", "dutch", "nederlands", "spanish", "español", "italian", "finnish", "polish", "swedish", "danish", "norwegian")):
+            chosen = _pick_by_keywords(("none", "aucun", "gar nicht", "no ", "beginner", "elementary", "basic", "limited", "a1"))
+            if chosen is not None:
+                return chosen
+
+        # 4. Visa / Parrainage -> No (citoyen UE, aucun visa requis)
+        if any(w in q for w in ("sponsor", "parrainage")):
+            chosen = _pick_by_keywords(("no", "non", "nein", "false"))
+            if chosen is not None:
+                return chosen
+
+        # 5. Diplôme / Éducation -> Master / Engineering
+        if any(w in q for w in ("degree", "education", "diplôme", "diplome", "study", "level of")):
+            chosen = _pick_by_keywords(("master", "msc", "bac+5", "engineer", "graduate", "bachelor"))
+            if chosen is not None:
+                return chosen
+
+        # 6. Questions booléennes standard (autorisation de travail, mobilité, présentiel) -> Yes
+        chosen = _pick_by_keywords(("yes", "oui", "ja", "true"))
+        if chosen is not None:
+            return chosen
+
+        # 7. Fallback sûr : ne JAMAIS choisir 'None' / 'No' / 'Non' par défaut
+        for val, lbl in valid_opts:
+            if lbl.strip().lower() not in ("none", "no", "non", "nein", "aucun", "gar nicht", "0"):
+                return val
+        return valid_opts[0][0]
+
+    @staticmethod
     def _cv_matches_text(expected_filename: str, ui_text: str) -> bool:
         """
         Vérifie si le texte UI LinkedIn correspond exactement au CV attendu
@@ -1577,23 +1648,40 @@ class LinkedInBrowserAgent:
                 except Exception as up_err:
                     print(f"      ⚠️ Note upload: {up_err}")
 
-            # C. Champs numériques d'expérience (ex: 'How many years of experience with Python?')
-            num_inputs = (modal or self.page).locator("input[type='text'], input[type='number']").all()
+            # C. Champs texte & numériques (Expérience, Disponibilité Mars 2027, Visa UE, LinkedIn/GitHub, Salaire)
+            custom_answers = job_info.get("custom_application_answers") or {}
+            num_inputs = (modal or self.page).locator("input[type='text'], input[type='number'], input[type='url'], input[type='date']").all()
             for n_in in num_inputs:
                 try:
-                    if not n_in.is_visible():
+                    if not n_in.is_visible() or n_in.input_value():
                         continue
                     lbl = (n_in.get_attribute("aria-label") or "").lower()
+                    in_type = (n_in.get_attribute("type") or "text").lower()
                     parent_text = (n_in.locator("xpath=..").inner_text() or "").lower()
                     combined_label = f"{lbl} {parent_text}"
 
                     if "years" in combined_label or "années" in combined_label or "expérience" in combined_label:
-                        if not n_in.input_value():
-                            n_in.fill("2")
-                            print("      ⏳ Années d'expérience renseignées : 2")
+                        n_in.fill("2")
+                        print("      ⏳ Années d'expérience renseignées : 2")
                     elif "gpa" in combined_label or "moyenne" in combined_label:
-                        if not n_in.input_value():
-                            n_in.fill("4.0")
+                        n_in.fill("4.0")
+                    elif "linkedin" in combined_label:
+                        n_in.fill("https://www.linkedin.com/in/badroudine-bacar/")
+                    elif any(w in combined_label for w in ("github", "portfolio", "website", "site web")):
+                        n_in.fill("https://github.com/Badrouuu")
+                    elif any(w in combined_label for w in ("start date", "availability", "disponib", "when can you start", "date de début")):
+                        if in_type == "date":
+                            n_in.fill("2027-03-01")
+                        elif any(d in combined_label for d in ("dd/mm", "jj/mm", "mm/dd")):
+                            n_in.fill("01/03/2027")
+                        else:
+                            n_in.fill(custom_answers.get("availability", "March 2027 (6-month end-of-studies internship)"))
+                    elif any(w in combined_label for w in ("visa", "work authorization", "citizenship", "nationalit")):
+                        n_in.fill(custom_answers.get("visa_status", "French / EU citizen - no visa sponsorship required."))
+                    elif any(w in combined_label for w in ("salary", "compensation", "rémunération", "salaire")):
+                        n_in.fill("1500")
+                    elif any(w in combined_label for w in ("city", "ville")) and "code" not in combined_label:
+                        n_in.fill("Calais, France")
                 except Exception:
                     pass
 
@@ -1750,24 +1838,35 @@ class LinkedInBrowserAgent:
                 except Exception:
                     pass
 
-            # E. Listes déroulantes (select)
+            # E. Listes déroulantes (select) avec sélection sémantique (évite 'English: None')
             selects = (modal or self.page).locator("select").all()
             for sel in selects:
                 try:
                     if sel.is_visible():
                         val = sel.input_value()
                         if not val or val == "0" or "select" in val.lower():
-                            options = sel.locator("option").all()
-                            selected = False
-                            for opt in options:
-                                ot = (opt.inner_text() or "").lower()
-                                ov = (opt.get_attribute("value") or "").lower()
-                                if "yes" in ot or "oui" in ot or ov in ("yes", "oui", "true"):
-                                    sel.select_option(value=opt.get_attribute("value"))
-                                    selected = True
-                                    break
-                            if not selected and len(options) > 1:
-                                sel.select_option(index=1)
+                            sel_id = sel.get_attribute("id") or ""
+                            q_label = (sel.get_attribute("aria-label") or "").strip()
+                            if not q_label and sel_id:
+                                lbl_el = (modal or self.page).locator(f"label[for='{sel_id}']").first
+                                if lbl_el.count() > 0:
+                                    q_label = lbl_el.inner_text().strip()
+                            if not q_label:
+                                try:
+                                    q_label = (sel.locator("xpath=ancestor::div[contains(@class,'fb-dash-form-element') or contains(@class,'form-element')][1]").inner_text() or "").splitlines()[0]
+                                except Exception:
+                                    pass
+
+                            opt_tuples: List[Tuple[str, str]] = []
+                            for opt in sel.locator("option").all():
+                                ov = opt.get_attribute("value") or ""
+                                ot = (opt.inner_text() or "").strip()
+                                opt_tuples.append((ov, ot))
+
+                            chosen_val = self._choose_select_option(q_label, opt_tuples)
+                            if chosen_val is not None:
+                                sel.select_option(value=chosen_val)
+                                print(f"      📋 Liste déroulante remplie : '{chosen_val}' ({q_label[:45]})")
                 except Exception:
                     pass
 

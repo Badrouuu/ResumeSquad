@@ -83,23 +83,23 @@ async function fetchLinkedInGuestJobs(
           continue;
         }
 
-        // 2. Rejet strict des offres à forte concurrence (> 10 candidats ou clics)
-        if (
+        // 2. Règle 6 alignée : ne rejeter 100+ que sur les offres Easy Apply anciennes (> 4 jours / 96h)
+        // Ne JAMAIS rejeter les portails ATS externes ('cliqué sur postuler') ni les offres récentes (<= 48h)
+        const isEasyApplyCard = cardText.includes("candidature simplifiée") || cardText.includes("easy apply");
+        const isOver100 =
           cardText.includes("plus de 100") ||
           cardText.includes("over 100") ||
           cardText.includes("100+ ") ||
           cardText.includes("> 100") ||
-          cardText.includes(">100") ||
-          cardText.includes("plus de 50") ||
-          cardText.includes("over 50") ||
-          cardText.includes("plus de 25") ||
-          cardText.includes("over 25") ||
-          cardText.includes("cliqué sur postuler") ||
-          cardText.includes("clicked apply")
-        ) {
-          if (!cardText.includes("moins de 10") && !cardText.includes("under 10") && !cardText.includes("early applicant")) {
-            continue; // Saturée : rejet immédiat
-          }
+          cardText.includes(">100");
+        const isOlderThan4Days =
+          /\b(?:[5-9]|[1-9]\d)\s*(?:days?|jours?)\b/.test(cardText) ||
+          cardText.includes("week") ||
+          cardText.includes("semaine") ||
+          cardText.includes("month") ||
+          cardText.includes("mois");
+        if (isEasyApplyCard && isOver100 && isOlderThan4Days) {
+          continue; // Règle 6 : Easy Apply saturé (>=100) et ancien (>96h)
         }
 
         const titleMatch = block.match(/<h3 class="base-search-card__title">([\s\S]*?)<\/h3>/);

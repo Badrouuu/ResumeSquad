@@ -90,8 +90,9 @@ La personnalisation dynamique par l'IA est STRICTEMENT RESTREINTE À :
 
 - MOTS ET FORMULATIONS STRICTEMENT BANNIS (HARD NEGATIVE CONSTRAINTS) :
   Tu as l'INTERDICTION FORMELLE ET STRICTE d'écrire les mots ou motifs suivants :
-  "Accomplished", "measured by", "significantly", "robust", "leveraged", "utilizing", "cutting-edge", "delve", "proven expertise".
-  (Et en français : "Accompli", "mesuré par", "de manière significative", "robuste", "faisant levier", "utilisant", "à la pointe", "expertise avérée").
+  "Accomplished", "measured by", "significantly", "robust", "leveraged", "utilizing", "cutting-edge", "delve", "proven expertise", "passionate", "dynamic", "synergy".
+  (Et en français : "Accompli", "mesuré par", "de manière significative", "robuste", "faisant levier", "utilisant", "à la pointe", "expertise avérée", "passionné", "dynamique", "synergie").
+  INTERDICTION STRICTE des tirets cadratins ("—") dans le résumé professionnel ('tailoredSummary'). Mentionne explicitement le nom exact de l'entreprise ciblée dans 'tailoredSummary' et ne répète jamais "Badroudine Bacar" dans 'tailoredTitle'.
 
 - STYLE D'INGÉNIERIE CONCRET (ACTIVE VERBS) :
   Utilise des verbes d'action directs et concrets : Engineered, Architected, Deployed, Built, Optimized, Integrated.

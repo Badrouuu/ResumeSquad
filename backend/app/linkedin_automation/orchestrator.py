@@ -691,10 +691,14 @@ class LinkedInEasyApplyOrchestrator:
                 else:
                     active_cv_path = self.cv_pdf_path
 
-            letter_text = self.gemini_agent.generate_cover_letter(desc, title, company, language=offer_lang)
-            letter_pdf_path = self.gemini_agent.export_pdf(
-                letter_text, title, company, output_dir=str(self.output_dir), language=offer_lang
-            )
+            # Génération de la lettre de motivation uniquement pour les portails externes (économise 50% du quota Gemini sur Easy Apply)
+            letter_text = ""
+            letter_pdf_path = None
+            if apply_type == "external":
+                letter_text = self.gemini_agent.generate_cover_letter(desc, title, company, language=offer_lang)
+                letter_pdf_path = self.gemini_agent.export_pdf(
+                    letter_text, title, company, output_dir=str(self.output_dir), language=offer_lang
+                )
 
             if apply_type == "external":
                 print(f"   🌐 [Site Externe / ATS Détecté] Redirection vers le portail recruteur pour {company}...")
@@ -797,6 +801,7 @@ class LinkedInEasyApplyOrchestrator:
                     next_delay_seconds=sleep_delay,
                     dry_run=self.dry_run,
                     cv_name=company_cv_name,
+                    priority_score=job.get("priority_score"),
                 )
 
                 # Enregistrement atomique dans l'historique LinkedIn ET le CRM Web Tracker
@@ -831,6 +836,7 @@ class LinkedInEasyApplyOrchestrator:
                     reason=err_text,
                     screenshot_path=screenshot_path,
                     cv_name=company_cv_name,
+                    priority_score=job.get("priority_score"),
                 )
 
                 applied_identifiers.add(job_id)
