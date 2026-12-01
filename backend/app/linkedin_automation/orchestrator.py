@@ -29,6 +29,7 @@ from .browser_agent import (
 )
 from .gemini_agent import GeminiCoverLetterGenerator
 from .discord_notifier import DiscordNotifier
+from .supabase_sync import SupabaseSync
 
 
 # Ordre strict de priorité des domaines d'opportunités (Demandé par l'utilisateur) :
@@ -107,6 +108,7 @@ class LinkedInEasyApplyOrchestrator:
         )
         self.gemini_agent = GeminiCoverLetterGenerator()
         self.discord_notifier = DiscordNotifier(webhook_url=webhook_url)
+        self.supabase_sync = SupabaseSync()
 
     def load_history(self) -> List[Dict[str, Any]]:
         """Charge l'historique des candidatures pour ne jamais postuler en double."""
@@ -180,6 +182,24 @@ class LinkedInEasyApplyOrchestrator:
                         applied.add(str(fid))
             except Exception:
                 pass
+
+        # 4. Supabase Cloud (dédoublonnage multi-PC temps réel)
+        if self.supabase_sync.is_configured():
+            for item in self.supabase_sync.fetch_all_applications():
+                if item.get("id"):
+                    sid = str(item["id"])
+                    applied.add(sid)
+                    for pref in ("linkedin-", "manual-"):
+                        if sid.startswith(pref):
+                            applied.add(sid[len(pref):])
+                if item.get("url"):
+                    applied.add(item["url"].strip().rstrip("/"))
+                if item.get("portal_url"):
+                    applied.add(item["portal_url"].strip().rstrip("/"))
+                comp = (item.get("company") or "").lower().strip()
+                tit = (item.get("title") or "").lower().strip()
+                if comp and tit:
+                    applied.add(f"{comp}::{tit}")
 
         return applied
 
@@ -279,7 +299,15 @@ class LinkedInEasyApplyOrchestrator:
         except Exception:
             pass
 
-        # 3. Synchronisation Cloud temps réel (si VERCEL_SYNC_URL ou NEXT_PUBLIC_SITE_URL configuré)
+        # 3. Synchronisation directe Supabase Cloud (persistance temps réel multi-PC & Vercel)
+        if self.supabase_sync.is_configured():
+            ok_sb, _, err_sb = self.supabase_sync.upsert_applications_bulk([crm_entry])
+            if ok_sb:
+                print(f"   ☁️ [Supabase Cloud] Candidature '{company}' synchronisée en temps réel !")
+            else:
+                print(f"   ⚠️ [Supabase Cloud] Échec synchro ({err_sb}) — sauvegarde locale conservée.")
+
+        # 4. Synchronisation Cloud HTTP (si VERCEL_SYNC_URL ou NEXT_PUBLIC_SITE_URL configuré)
         sync_url = os.getenv("VERCEL_SYNC_URL") or os.getenv("NEXT_PUBLIC_SITE_URL")
         if sync_url and sync_url.startswith("http"):
             try:
