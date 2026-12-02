@@ -1238,3 +1238,50 @@ JOB EXCERPT:
             return ""
         cleaned = raw.strip().replace("—", ",").replace("**", "").replace("•", "").replace("- ", "")
         return cleaned[:950]
+
+    def resolve_form_choices(
+        self,
+        questions: List[Dict[str, Any]],
+        job_title: str,
+        company: str,
+    ) -> Dict[str, Any]:
+        """
+        Option 2 + Option 3 : Résout en UN SEUL appel Gemini JSON tous les groupes radio
+        et checkboxes d'un écran Easy Apply à partir du Ground Truth vérifié.
+        Renvoie 'UNSURE' (radio) ou ['UNSURE'] (checkbox) en cas d'ambiguïté pour déclencher le garde-fou.
+        """
+        if not questions or not self.api_key:
+            return {}
+
+        prompt = f"""You are filling radio buttons and checkboxes on a LinkedIn Easy Apply form for Badroudine Bacar.
+NEVER guess blindly. Read every question and ONLY select from the exact provided `options`.
+
+CANDIDATE VERIFIED GROUND TRUTH:
+- Full Name: Badroudine Bacar
+- Education: Final-year MSc / Engineering student (ING3, Bac+5) in Computer Science & AI at EILCO (2024-2027), CPGE TSI (2022-2024). Currently enrolled student (NOT yet graduated).
+- Citizenship & Work Auth: French / EU citizen. Full legal right to work across EU/EEA/Switzerland. Does NOT require visa sponsorship ("No" to sponsorship questions, "Yes" to legally authorized to work in EU/EEA).
+- Availability: Full-time starting March 2027 for 6 months (end-of-studies internship / PFE). Open to relocation & onsite/hybrid work in Europe.
+- Languages: French (Native/Bilingual), English (Fluent C1, TOEIC 905/990). German, Dutch, Spanish, Italian, Finnish, Polish: NONE / No fluency (answer "No" or do NOT check them).
+- Technical Stack: Python, C#, TypeScript, JavaScript, SQL (PostgreSQL, SQLite), PHP, Dart, Flutter, Bash, PyTorch, TensorFlow Lite, Hugging Face, OpenCV, ML Kit OCR, RAG, LLM, FastAPI, .NET Core, Angular, Next.js, Docker, GCP, Firebase, Supabase, Git, CI/CD, Linux.
+- Experience: ~1 year of real engineering/internship/project experience (Founder & Lead Dev internship Jun-Sep 2026 + AI/Full-Stack projects). Answer "No" to questions requiring 3+ or 5+ years of senior professional experience.
+- Legal/Background: No criminal record, not a government official, no relatives at company, no disability (or prefer not to say).
+
+TARGET ROLE: {job_title} at {company}
+
+QUESTIONS ON THIS FORM STEP (JSON):
+{json.dumps(questions, ensure_ascii=False, indent=2)}
+
+STRICT OUTPUT RULES:
+- Return a strictly valid JSON object mapping each question `id` to your decision:
+  - For type "radio": value MUST be ONE exact string copied verbatim from that question's `options`, OR `"UNSURE"` if ambiguous/sensitive/no honest option fits.
+  - For type "checkbox": value MUST be a JSON array of exact option strings to CHECK (e.g. `["English", "French"]`), or `[]` to leave unchecked, or `["UNSURE"]` if ambiguous. Always check standard Privacy Policy / Terms / GDPR / Consent / Acknowledge checkboxes. NEVER check languages or skills Badroudine does not have.
+- Output ONLY the JSON object, nothing else."""
+
+        raw = self._call_gemini(prompt, json_mode=True, temperature=0.1)
+        if not raw:
+            return {}
+        try:
+            parsed = json.loads(raw)
+            return parsed if isinstance(parsed, dict) else {}
+        except Exception:
+            return {}

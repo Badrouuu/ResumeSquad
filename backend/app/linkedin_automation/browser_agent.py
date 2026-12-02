@@ -1483,6 +1483,7 @@ class LinkedInBrowserAgent:
         dry_run: bool = False,
         screenshots_dir: Optional[str] = None,
         qa_solver: Optional[Any] = None,
+        batch_choice_resolver: Optional[Any] = None,
     ) -> Dict[str, Any]:
         """
         Exécute le workflow complet 'Candidature simplifiée' :
@@ -1758,158 +1759,227 @@ class LinkedInBrowserAgent:
                 except Exception:
                     pass
 
-            # D. Groupes de questions (Radios et Checkboxes avec sélection robuste compatible LinkedIn Artdeco)
-            # 1. Regroupement intelligent de tous les boutons radio par 'name' (groupe HTML standard)
+            # D. Option 2 + Option 3 : Lecture réelle des Radios & Checkboxes -> 1 seul appel LLM JSON par écran + Garde-fou UNSURE
+            def _extract_input_label(inp_elem) -> str:
+                inp_id = inp_elem.get_attribute("id") or ""
+                if inp_id:
+                    try:
+                        lbl_e = (modal or self.page).locator(f"label[for='{inp_id}']").first
+                        if lbl_e.count() > 0:
+                            t_lbl = (lbl_e.inner_text() or "").strip()
+                            if t_lbl:
+                                return t_lbl
+                    except Exception:
+                        pass
+                try:
+                    p_el = inp_elem.locator("xpath=ancestor::label[1] | xpath=following-sibling::label[1] | xpath=..").first
+                    if p_el.count() > 0:
+                        t_p = (p_el.inner_text() or "").strip()
+                        if t_p:
+                            return t_p
+                except Exception:
+                    pass
+                return (inp_elem.get_attribute("value") or inp_elem.get_attribute("aria-label") or "").strip()
+
+            def _extract_group_question(first_elem) -> str:
+                for q_sel in [
+                    "xpath=ancestor::fieldset[1]//legend",
+                    "xpath=ancestor::div[contains(@class,'fb-dash-form-element')][1]//label",
+                    "xpath=ancestor::div[contains(@class,'fb-form-element')][1]//label",
+                    "xpath=ancestor::div[contains(@class,'form-element')][1]//legend",
+                    "xpath=ancestor::fieldset[1]",
+                ]:
+                    try:
+                        q_cand = first_elem.locator(q_sel).first
+                        if q_cand.count() > 0:
+                            qt = (q_cand.inner_text() or "").strip()
+                            if qt:
+                                return qt.splitlines()[0][:240]
+                    except Exception:
+                        pass
+                return ""
+
+            def _click_and_check(elem):
+                t_id = elem.get_attribute("id") or ""
+                clicked = False
+                if t_id:
+                    lbl_click = (modal or self.page).locator(f"label[for='{t_id}']").first
+                    if lbl_click.count() > 0 and lbl_click.is_visible():
+                        try:
+                            lbl_click.scroll_into_view_if_needed(timeout=1000)
+                            lbl_click.click(force=True, timeout=2000)
+                            clicked = True
+                        except Exception:
+                            pass
+                if not clicked:
+                    try:
+                        elem.click(force=True, timeout=2000)
+                    except Exception:
+                        pass
+                try:
+                    elem.check(force=True)
+                except Exception:
+                    pass
+                try:
+                    elem.evaluate("""el => {
+                        el.checked = true;
+                        el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+                        el.dispatchEvent(new Event('input', { bubbles: true }));
+                        el.dispatchEvent(new Event('change', { bubbles: true }));
+                    }""")
+                except Exception:
+                    pass
+
+            batch_questions: List[Dict[str, Any]] = []
+            radio_meta: Dict[str, Dict[str, Any]] = {}
+            checkbox_meta: Dict[str, Dict[str, Any]] = {}
+
+            # 1. Collecte des groupes radio non cochés (hors cartes CV déjà gérées)
             all_radios = (modal or self.page).locator("input[type='radio']").all()
             radio_groups: Dict[str, List[Any]] = {}
             for r in all_radios:
                 try:
+                    if not r.is_visible():
+                        continue
                     grp_name = r.get_attribute("name") or "default_group"
                     radio_groups.setdefault(grp_name, []).append(r)
                 except Exception:
                     pass
 
+            r_idx = 0
             for grp_name, r_list in radio_groups.items():
                 try:
-                    # Si déjà coché, passer au groupe suivant
                     if any(r.is_checked() for r in r_list):
                         continue
-
-                    # Détection du texte de la question pour ce groupe radio
-                    q_text = ""
-                    first_r = r_list[0]
-                    for q_sel in [
-                        "xpath=ancestor::fieldset[1]//legend",
-                        "xpath=ancestor::div[contains(@class,'fb-form-element')][1]//label",
-                        "xpath=ancestor::div[contains(@class,'form-element')][1]//legend",
-                        "xpath=ancestor::fieldset[1]",
-                        "xpath=ancestor::div[@data-test-form-builder-radio-button-form-component][1]",
-                        "xpath=ancestor::div[contains(@class,'jobs-easy-apply')][1]",
-                    ]:
-                        try:
-                            q_cand = first_r.locator(q_sel).first
-                            if q_cand.count() > 0:
-                                q_text = q_cand.inner_text().strip().lower()
-                                if q_text:
-                                    break
-                        except Exception:
-                            pass
-
-                    # Détermination de la réponse attendue (Yes par défaut, No uniquement pour parrainage/visa/handicap)
-                    desired = "yes"
-                    negative_keywords = ["sponsor", "visa", "parrainage", "disability", "handicap", "require sponsorship"]
-                    if any(nk in q_text for nk in negative_keywords):
-                        desired = "no"
-
-                    # Recherche du bouton radio correspondant au choix souhaité
-                    chosen_radio = None
+                    opt_pairs = []
                     for r in r_list:
-                        r_id = r.get_attribute("id") or ""
-                        r_val = (r.get_attribute("value") or "").strip().lower()
-                        lbl_txt = ""
-
-                        # Extraction du libellé du bouton radio (label[for] ou parent)
-                        if r_id:
-                            lbl_elem = (modal or self.page).locator(f"label[for='{r_id}']").first
-                            if lbl_elem.count() > 0:
-                                try:
-                                    lbl_txt = lbl_elem.inner_text().strip().lower()
-                                except Exception:
-                                    pass
-                        if not lbl_txt:
-                            try:
-                                parent_elem = r.locator("xpath=ancestor::label[1] | xpath=following-sibling::label[1] | xpath=..").first
-                                if parent_elem.count() > 0:
-                                    lbl_txt = parent_elem.inner_text().strip().lower()
-                            except Exception:
-                                pass
-
-                        is_yes = any(w in lbl_txt for w in ("yes", "oui", "true", "vrai")) or r_val in ("yes", "oui", "true", "1")
-                        is_no = any(w in lbl_txt for w in ("no", "non", "false", "faux")) or r_val in ("no", "non", "false", "0")
-
-                        if desired == "yes" and is_yes:
-                            chosen_radio = r
+                        opt_lbl = _extract_input_label(r)
+                        if "cv_badroudine_bacar_" in opt_lbl.lower():
+                            opt_pairs = []
                             break
-                        elif desired == "no" and is_no:
-                            chosen_radio = r
-                            break
-
-                    # Fallback si aucun libellé explicite n'a matché
-                    if not chosen_radio:
-                        chosen_radio = r_list[0] if desired == "yes" else r_list[-1]
-
-                    # Activation robuste du bouton radio (clic sur le label + input + JS event)
-                    target_id = chosen_radio.get_attribute("id") or ""
-                    clicked = False
-
-                    if target_id:
-                        lbl_to_click = (modal or self.page).locator(f"label[for='{target_id}']").first
-                        if lbl_to_click.count() > 0 and lbl_to_click.is_visible():
-                            try:
-                                lbl_to_click.scroll_into_view_if_needed(timeout=1000)
-                                lbl_to_click.click(force=True, timeout=2000)
-                                clicked = True
-                            except Exception:
-                                pass
-
-                    if not clicked:
-                        try:
-                            parent_lbl = chosen_radio.locator("xpath=ancestor::label[1] | xpath=following-sibling::label[1] | xpath=..").first
-                            if parent_lbl.count() > 0:
-                                parent_lbl.scroll_into_view_if_needed(timeout=1000)
-                                parent_lbl.click(force=True, timeout=2000)
-                                clicked = True
-                        except Exception:
-                            pass
-
-                    if not clicked:
-                        try:
-                            chosen_radio.click(force=True, timeout=2000)
-                        except Exception:
-                            pass
-
-                    # Forçage des propriétés DOM et événements de validation LinkedIn
-                    try:
-                        chosen_radio.check(force=True)
-                    except Exception:
-                        pass
-                    try:
-                        chosen_radio.evaluate("""el => {
-                            el.checked = true;
-                            el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
-                            el.dispatchEvent(new Event('input', { bubbles: true }));
-                            el.dispatchEvent(new Event('change', { bubbles: true }));
-                        }""")
-                    except Exception:
-                        pass
-
-                    display_q = (q_text[:50] + "...") if len(q_text) > 50 else (q_text or "Question d'éligibilité")
-                    print(f"      🔘 Option radio validée : '{desired.upper()}' ({display_q})")
-                except Exception as r_err:
-                    print(f"      ⚠️ Note radio: {r_err}")
-
-            # 2. Checkboxes non cochées
-            checkboxes = (modal or self.page).locator("input[type='checkbox']").all()
-            for cb in checkboxes:
-                try:
-                    if not cb.is_checked():
-                        cb_id = cb.get_attribute("id") or ""
-                        if cb_id:
-                            lbl_cb = (modal or self.page).locator(f"label[for='{cb_id}']").first
-                            if lbl_cb.count() > 0 and lbl_cb.is_visible():
-                                lbl_cb.click(force=True, timeout=1500)
-                        try:
-                            cb.check(force=True)
-                        except Exception:
-                            pass
-                        cb.evaluate("""el => {
-                            el.checked = true;
-                            el.dispatchEvent(new Event('input', { bubbles: true }));
-                            el.dispatchEvent(new Event('change', { bubbles: true }));
-                        }""")
-                        print(f"      ☑️ Case à cocher validée ({cb_id or 'ok'})")
+                        opt_pairs.append((r, opt_lbl or (r.get_attribute("value") or "")))
+                    if not opt_pairs:
+                        continue
+                    q_text = _extract_group_question(r_list[0]) or f"Radio question {grp_name}"
+                    qid = f"r{r_idx}"
+                    r_idx += 1
+                    batch_questions.append({
+                        "id": qid,
+                        "type": "radio",
+                        "question": q_text,
+                        "options": [lbl for _, lbl in opt_pairs],
+                    })
+                    radio_meta[qid] = {"question": q_text, "pairs": opt_pairs}
                 except Exception:
-                    pass
+                    continue
+
+            # 2. Collecte des checkboxes non cochées (groupées par fieldset/question, hors 'follow company')
+            all_cbs = (modal or self.page).locator("input[type='checkbox']").all()
+            cb_groups: Dict[str, List[Tuple[Any, str, bool]]] = {}
+            for cb in all_cbs:
+                try:
+                    if not cb.is_visible() or cb.is_checked():
+                        continue
+                    cb_id = (cb.get_attribute("id") or "").lower()
+                    if "follow-company" in cb_id:
+                        continue
+                    cb_lbl = _extract_input_label(cb)
+                    if not cb_lbl or "suivez " in cb_lbl.lower() or "follow " in cb_lbl.lower():
+                        continue
+                    q_text = _extract_group_question(cb) or cb_lbl
+                    is_req = bool(cb.get_attribute("required") is not None or cb.get_attribute("aria-required") == "true")
+                    cb_groups.setdefault(q_text, []).append((cb, cb_lbl, is_req))
+                except Exception:
+                    continue
+
+            c_idx = 0
+            for q_text, cb_list in cb_groups.items():
+                qid = f"c{c_idx}"
+                c_idx += 1
+                batch_questions.append({
+                    "id": qid,
+                    "type": "checkbox",
+                    "question": q_text,
+                    "options": [lbl for _, lbl, _ in cb_list],
+                })
+                checkbox_meta[qid] = {"question": q_text, "items": cb_list}
+
+            # 3. Résolution en 1 seul appel LLM JSON (Option 2) + Garde-fou strict UNSURE (Option 3)
+            if batch_questions:
+                decisions = (
+                    batch_choice_resolver(batch_questions, job_title=title, company=company)
+                    if batch_choice_resolver is not None
+                    else {}
+                )
+
+                # Application des décisions Radio
+                for qid, meta in radio_meta.items():
+                    q_text = meta["question"]
+                    opt_pairs = meta["pairs"]
+                    choice = decisions.get(qid)
+                    matched_radio = None
+                    matched_lbl = ""
+
+                    if isinstance(choice, str) and choice.strip() and choice.strip().upper() != "UNSURE":
+                        c_low = choice.strip().lower()
+                        for r_elem, o_lbl in opt_pairs:
+                            if o_lbl.strip().lower() == c_low or c_low in o_lbl.strip().lower():
+                                matched_radio = r_elem
+                                matched_lbl = o_lbl
+                                break
+
+                    if not matched_radio:
+                        # Option 3 : Garde-fou strict — ne JAMAIS deviner ni cliquer r_list[0] au hasard
+                        print(f"   🛑 [Garde-fou Option 3] Question radio ambiguë/non résolue : '{q_text[:70]}'. Bascule en action manuelle !")
+                        timestamp = time.strftime("%Y%m%d_%H%M%S")
+                        clean_comp = "".join(c for c in company if c.isalnum() or c in ('_', '-'))
+                        screenshot_path = os.path.join(screenshots_dir, f"linkedin_easyapply_unsure_{clean_comp}_{timestamp}.png")
+                        self.page.screenshot(path=screenshot_path, full_page=True)
+                        self._dismiss_modal()
+                        return {
+                            "success": False,
+                            "status": "action_manuelle_requise",
+                            "screenshot": screenshot_path,
+                            "error": f"Question radio ambiguë non cochée par sécurité : {q_text[:90]}",
+                        }
+
+                    _click_and_check(matched_radio)
+                    print(f"      🧠 [Radio IA] '{q_text[:45]}' -> '{matched_lbl}'")
+
+                # Application des décisions Checkboxes (ne coche QUE ce que le LLM valide)
+                for qid, meta in checkbox_meta.items():
+                    q_text = meta["question"]
+                    cb_items = meta["items"]
+                    chosen_list = decisions.get(qid)
+                    has_required = any(req for _, _, req in cb_items)
+
+                    is_unsure = (
+                        chosen_list is None
+                        or (isinstance(chosen_list, list) and any(str(x).strip().upper() == "UNSURE" for x in chosen_list))
+                    )
+                    if is_unsure:
+                        if has_required:
+                            print(f"   🛑 [Garde-fou Option 3] Checkbox obligatoire ambiguë : '{q_text[:70]}'. Bascule en action manuelle !")
+                            timestamp = time.strftime("%Y%m%d_%H%M%S")
+                            clean_comp = "".join(c for c in company if c.isalnum() or c in ('_', '-'))
+                            screenshot_path = os.path.join(screenshots_dir, f"linkedin_easyapply_unsure_{clean_comp}_{timestamp}.png")
+                            self.page.screenshot(path=screenshot_path, full_page=True)
+                            self._dismiss_modal()
+                            return {
+                                "success": False,
+                                "status": "action_manuelle_requise",
+                                "screenshot": screenshot_path,
+                                "error": f"Checkbox obligatoire ambiguë non cochée par sécurité : {q_text[:90]}",
+                            }
+                        continue
+
+                    if isinstance(chosen_list, list):
+                        chosen_lows = [str(x).strip().lower() for x in chosen_list if str(x).strip()]
+                        for cb_elem, cb_lbl, _ in cb_items:
+                            lbl_low = cb_lbl.strip().lower()
+                            if any(cl == lbl_low or cl in lbl_low for cl in chosen_lows):
+                                _click_and_check(cb_elem)
+                                print(f"      ☑️ [Checkbox IA] Cochée : '{cb_lbl[:55]}'")
 
             # E. Listes déroulantes (select) avec sélection sémantique (évite 'English: None')
             selects = (modal or self.page).locator("select").all()

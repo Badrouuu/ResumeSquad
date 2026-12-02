@@ -806,7 +806,7 @@ class LinkedInEasyApplyOrchestrator:
                     print(f"   ⚠️ Erreur exécution externe Playwright : {ext_err}")
                     result = {"success": False, "error": str(ext_err), "portal_url": ext_url}
             else:
-                # 3b. Postulation automatique LinkedIn Easy Apply via Playwright (+ Fallback Q&A IA)
+                # 3b. Postulation automatique LinkedIn Easy Apply via Playwright (+ Q&A IA + Batch Choice Resolver Option 2+3)
                 result = self.browser_agent.submit_easy_apply(
                     job_info=job,
                     cv_pdf_path=active_cv_path,
@@ -814,6 +814,7 @@ class LinkedInEasyApplyOrchestrator:
                     dry_run=self.dry_run,
                     screenshots_dir=str(self.screenshots_dir),
                     qa_solver=self.gemini_agent.answer_form_question,
+                    batch_choice_resolver=self.gemini_agent.resolve_form_choices,
                 )
 
             # Si l'utilisateur a rejeté l'opportunité lors de l'arbitrage
