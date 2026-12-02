@@ -1160,7 +1160,7 @@ Cordialement,
         numeric_rule = (
             "Output ONLY a single integer or short number (e.g. 2 or 1500), nothing else."
             if field_type == "number"
-            else "Output ONLY a crisp, direct answer (1-2 short factual sentences max, or a short value like 'March 2027'). No bullet points, no markdown, no em-dashes."
+            else "If the question asks for a numeric value (salary, stipend, amount, years, months, hours, age, GPA), output ONLY digits (e.g. '1500' or '6' or '2'). Otherwise output ONLY a crisp, direct answer (1-2 short factual sentences max, or a short value like 'March 2027'). No bullet points, no markdown, no em-dashes."
         )
 
         prompt = f"""You are filling a job application form field on behalf of Badroudine Bacar.

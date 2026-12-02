@@ -1740,8 +1740,9 @@ class LinkedInBrowserAgent:
                             n_in.fill(custom_answers.get("availability", "March 2027 (6-month end-of-studies internship)"))
                     elif any(w in combined_label for w in ("visa", "work authorization", "citizenship", "nationalit")):
                         n_in.fill(custom_answers.get("visa_status", "French / EU citizen - no visa sponsorship required."))
-                    elif any(w in combined_label for w in ("salary", "compensation", "rémunération", "salaire")):
+                    elif any(w in combined_label for w in ("salary", "compensation", "rémunération", "salaire", "stipend", "gross", "allowance")):
                         n_in.fill("1500")
+                        print("      💶 Rémunération / stipend renseigné : 1500")
                     elif any(w in combined_label for w in ("city", "ville")) and "code" not in combined_label:
                         n_in.fill("Calais, France")
                     elif qa_solver is not None and llm_qa_calls < 4 and len(combined_label) >= 6:
@@ -2083,9 +2084,9 @@ class LinkedInBrowserAgent:
             next_btn = (modal or self.page).locator("button:has-text('Suivant'), button:has-text('Next')").first
 
             if review_btn.is_visible():
-                review_btn.click()
+                review_btn.click(timeout=5000)
             elif next_btn.is_visible():
-                next_btn.click()
+                next_btn.click(timeout=5000)
             else:
                 print("   ⚠️ Aucun bouton d'avancement visible. Annulation de la modale.")
                 self._dismiss_modal()
@@ -2093,32 +2094,49 @@ class LinkedInBrowserAgent:
 
             self.human_delay(1.5, 2.0)
 
-            # Filet de sécurité : Détection et résolution immédiate d'erreurs résiduelles (ex: "Ce champ est obligatoire")
+            # Filet de sécurité : Détection d'erreurs de validation (ex: nombre attendu vs phrase) + arrêt propre sans boucle
             try:
                 err_feedback = (modal or self.page).locator(
                     ".artdeco-inline-feedback--error, [data-test-form-element-error-messages], p:has-text('obligatoire'), p:has-text('required')"
                 )
                 if err_feedback.count() > 0 and err_feedback.first.is_visible():
-                    print("      ⚠️ Champ obligatoire manqué détecté. Correction forcée immédiate...")
-                    for unchk in (modal or self.page).locator("input[type='radio']:not(:checked)").all():
-                        try:
-                            u_id = unchk.get_attribute("id") or ""
-                            if u_id:
-                                lbl = (modal or self.page).locator(f"label[for='{u_id}']").first
-                                if lbl.count() > 0:
-                                    lbl.click(force=True, timeout=1000)
-                            unchk.evaluate("""el => {
-                                el.checked = true;
-                                el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
-                                el.dispatchEvent(new Event('change', { bubbles: true }));
-                            }""")
-                        except Exception:
-                            pass
-                    self.human_delay(1.0, 1.5)
-                    if review_btn.is_visible():
-                        review_btn.click()
-                    elif next_btn.is_visible():
-                        next_btn.click()
+                    err_msg = (err_feedback.first.inner_text() or "").strip()
+                    print(f"      ⚠️ Erreur de validation détectée : {err_msg[:90]}")
+                    # Si LinkedIn exige un nombre pur (ex: stipend/salary), extraire uniquement les chiffres
+                    if any(w in err_msg.lower() for w in ("number", "decimal", "numeric", "whole", "nombre", "chiffre")):
+                        for t_in in (modal or self.page).locator("input[type='text'], input[type='number']").all():
+                            try:
+                                if t_in.is_visible():
+                                    cur_v = (t_in.input_value() or "").strip()
+                                    if cur_v and not re.fullmatch(r"\d+(?:[.,]\d+)?", cur_v):
+                                        m_num = re.search(r"\d+", cur_v)
+                                        if m_num:
+                                            t_in.fill(m_num.group(0))
+                                            print(f"      🔢 Champ corrigé en nombre pur : {m_num.group(0)}")
+                            except Exception:
+                                pass
+                        self.human_delay(0.8, 1.2)
+                        if review_btn.is_visible():
+                            review_btn.click(timeout=5000)
+                        elif next_btn.is_visible():
+                            next_btn.click(timeout=5000)
+                        self.human_delay(1.2, 1.8)
+
+                    # Si une erreur bloque toujours après 1 tentative -> arrêt propre vers #actions-manuelles (zéro boucle/blocage)
+                    if err_feedback.count() > 0 and err_feedback.first.is_visible():
+                        still_err = (err_feedback.first.inner_text() or err_msg).strip()[:100]
+                        print(f"   🛑 [Garde-fou Validation] Formulaire bloqué ({still_err}). Bascule propre en action manuelle !")
+                        timestamp = time.strftime("%Y%m%d_%H%M%S")
+                        clean_comp = "".join(c for c in company if c.isalnum() or c in ('_', '-'))
+                        screenshot_path = os.path.join(screenshots_dir, f"linkedin_easyapply_validation_{clean_comp}_{timestamp}.png")
+                        self.page.screenshot(path=screenshot_path, full_page=True)
+                        self._dismiss_modal()
+                        return {
+                            "success": False,
+                            "status": "action_manuelle_requise",
+                            "screenshot": screenshot_path,
+                            "error": f"Erreur de validation Easy Apply : {still_err}",
+                        }
             except Exception:
                 pass
 
