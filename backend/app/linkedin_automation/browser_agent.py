@@ -210,17 +210,23 @@ def is_relevant_tech_role(title: str = "", desc: str = "") -> Tuple[bool, str]:
             if not re.search(r"\b(ai\s+engineer|machine\s+learning\s+engineer|computer\s+vision|deep\s+learning|mlops)\b", t):
                 return False, label
 
-    # Vérification qu'il s'agit bien d'un rôle technique IA / ML / Vision / Cloud / Software / Data
+    # Vérification qu'il s'agit bien d'un rôle technique Ingénieur Informatique (IA, ML, Dev, Full Stack, Mobile, Cloud, Data, Systèmes)
     tech_signals = [
         "ai", "artificial intelligence", "intelligence artificielle", "agentic", "llm", "rag",
         "machine learning", "deep learning", "computer vision", "machine vision", "nlp",
         "pytorch", "tensorflow", "python", "data scien", "data engineer", "data analy",
-        "mlops", "cloud", "devops", "software engineer", "software developer",
-        "full stack", "fullstack", "backend", "frontend", "robotics", "autonomous", "neural",
+        "mlops", "cloud", "devops", "software", "developer", "développeur", "developpeur",
+        "full stack", "full-stack", "fullstack", "backend", "back-end", "frontend", "front-end",
+        "web", "mobile", "flutter", "dart", "android", "ios", "computer science", "informatique",
+        "java", "c++", "c#", ".net", "typescript", "javascript", "react", "angular", "vue",
+        "next.js", "node.js", "php", "symfony", "laravel", "golang", "rust", "sql", "postgresql",
+        "database", "api", "microservices", "docker", "kubernetes", "aws", "gcp", "azure",
+        "linux", "embedded", "embarqué", "firmware", "cyber", "security", "network", "réseau",
+        "systems", "systèmes", "robotics", "autonomous", "neural", "qa automation", "sdet",
     ]
     if any(sig in combined for sig in tech_signals):
         return True, ""
-    return False, "Aucun signal technique IA/ML/Software détecté"
+    return False, "Aucun signal technique Ingénieur Informatique / IA / Dev détecté"
 
 
 def is_unpaid_offer(desc: str = "") -> Tuple[bool, str]:
@@ -640,15 +646,13 @@ class LinkedInBrowserAgent:
         applied_ids: Optional[set] = None,
         easy_apply_only: bool = True,
         exclude_france: bool = True,
-        under_10_applicants: bool = True,
-        max_applicants_threshold: int = 10,
+        under_10_applicants: bool = False,
+        max_applicants_threshold: int = 100,
         time_filter: str = "24h",
     ) -> List[Dict[str, Any]]:
         """
-        Navigue sur LinkedIn Jobs avec filtres 'Candidature simplifiée' (f_AL=true),
-        'Moins de 10 candidatures' (f_EA=true), 'Dernières 24h' (f_TPR=r86400) et geoId précis.
-        Scanne la liste des offres fraîches, écarte impérativement les offres expirées/fermées
-        et celles à forte concurrence.
+        Navigue sur LinkedIn Jobs avec filtres optionnels 'Candidature simplifiée' (f_AL=true),
+        'Dernières 24h/Semaine' (f_TPR) et geoId précis — sans limite < 10 candidats (Règle 6 appliquée).
         """
         if not self.page:
             raise RuntimeError("La page Playwright n'est pas initialisée.")
@@ -656,17 +660,12 @@ class LinkedInBrowserAgent:
         applied_ids = applied_ids or set()
         jobs_queue: List[Dict[str, Any]] = []
 
-        # Construction de l'URL avec filtres :
-        # f_AL=true : Easy Apply uniquement (si easy_apply_only=True)
-        # f_EA=true : Moins de 10 candidatures (si under_10_applicants=True)
-        # f_TPR=r86400 : Dernières 24 heures (si time_filter="24h")
-        # geoId : Verrouillage géographique strict du pays cible sur LinkedIn
-        # sortBy=DD : Tri par date décroissante (offres fraîches)
         import urllib.parse
         encoded_kw = urllib.parse.quote(keywords)
         encoded_loc = urllib.parse.quote(location)
         al_param = "&f_AL=true" if easy_apply_only else ""
-        ea_param = "&f_EA=true" if (under_10_applicants and max_applicants_threshold <= 10) else ""
+        # Filtre f_EA=true (< 10 candidats) retiré définitivement pour maximiser le volume d'offres
+        ea_param = ""
 
         # Paramètre temporel LinkedIn (24h = r86400, semaine = r604800)
         tpr_param = ""

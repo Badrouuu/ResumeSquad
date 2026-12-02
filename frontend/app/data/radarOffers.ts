@@ -583,55 +583,30 @@ export function calculateOfferPriority(
     };
   }
 
-  // 2. Métriques de candidats et fraîcheur
+  // 2. Métriques de candidats et fraîcheur (rejet uniquement si offre clôturée — plus de limite < 10)
   const rawCombinedProbe = `${title} ${desc} ${offer.postedAgo || ""}`.toLowerCase();
   if (
-    rawCombinedProbe.includes("plus de 100") ||
-    rawCombinedProbe.includes("over 100") ||
-    rawCombinedProbe.includes("100+ ") ||
-    rawCombinedProbe.includes("> 100") ||
-    rawCombinedProbe.includes(">100") ||
-    rawCombinedProbe.includes("plus de 50") ||
-    rawCombinedProbe.includes("plus de 25") ||
-    rawCombinedProbe.includes("cliqué sur postuler") ||
-    rawCombinedProbe.includes("clicked apply") ||
     rawCombinedProbe.includes("ne sont plus acceptées") ||
     rawCombinedProbe.includes("no longer accepting") ||
     rawCombinedProbe.includes("offre fermée") ||
     rawCombinedProbe.includes("is closed")
   ) {
-    if (!rawCombinedProbe.includes("moins de 10") && !rawCombinedProbe.includes("under 10") && !rawCombinedProbe.includes("early applicant")) {
-      return {
-        score: -9999,
-        isEligible: false,
-        rejectionReason: "Offre clôturée ou concurrence saturée (> 10 postulants / clics).",
-        detectedLang,
-        applicantsCount: 100,
-        isEarly: false,
-        isUltraFresh: false,
-        priorityBadges: ["🚫 Saturée (> 10 candidats)"],
-      };
-    }
+    return {
+      score: -9999,
+      isEligible: false,
+      rejectionReason: "Offre clôturée (les candidatures ne sont plus acceptées).",
+      detectedLang,
+      applicantsCount: 0,
+      isEarly: false,
+      isUltraFresh: false,
+      priorityBadges: ["🚫 Offre Clôturée"],
+    };
   }
 
   const { count: applicantsCount, isEarly } =
     typeof offer.applicantsCount === "number"
-      ? { count: offer.applicantsCount, isEarly: offer.applicantsCount <= 10 }
+      ? { count: offer.applicantsCount, isEarly: offer.applicantsCount <= 25 }
       : extractApplicantsCount(`${desc} ${title}`, offer.postedAgo);
-
-  // Rejet strict si concurrence saturée (> 10 postulants ou mention explicite 10+ personnes)
-  if (applicantsCount > 10) {
-    return {
-      score: -9999,
-      isEligible: false,
-      rejectionReason: `Concurrence saturée (${applicantsCount} postulants > 10). L'Auto-Pilot est strictement configuré pour cibler les offres à très faible concurrence (<= 10 candidats).`,
-      detectedLang,
-      applicantsCount,
-      isEarly: false,
-      isUltraFresh: false,
-      priorityBadges: [`🚫 Saturée (${applicantsCount} postulants)`],
-    };
-  }
 
   const rawAgo = (offer.postedAgo || "").toLowerCase();
   const isUltraFresh =

@@ -37,14 +37,16 @@ from .supabase_sync import SupabaseSync
 DOMAIN_PRIORITIES = [
     {"prio": 1, "domain": "IA / Intelligence Artificielle", "kw": '"Artificial Intelligence" Intern'},
     {"prio": 2, "domain": "Agentic AI / LLM Agents", "kw": '"Agentic" OR "AI Agents" OR "LLM" Intern'},
-    {"prio": 3, "domain": "Master Thesis / MSc Thesis AI & ML", "kw": '"Master Thesis" OR "MSc Thesis" "AI" OR "Machine Learning"'},
-    {"prio": 4, "domain": "Computer Vision", "kw": '"Computer Vision" OR "Image Processing" Intern'},
+    {"prio": 3, "domain": "Software Engineering (Python / C# / Java / C++)", "kw": '"Software Engineer" OR "Software Developer" Intern'},
+    {"prio": 4, "domain": "Full Stack / Backend / Frontend / Web", "kw": '"Full Stack" OR "Full-Stack" OR "Backend" OR "Frontend" Intern'},
     {"prio": 5, "domain": "Machine Learning & Deep Learning", "kw": '"Machine Learning" OR "Deep Learning" Intern'},
-    {"prio": 6, "domain": "Stage IA / ML (Suisse, Lux, Belgique)", "kw": '"Stage" "Intelligence Artificielle" OR "Machine Learning"'},
-    {"prio": 7, "domain": "Cloud & MLOps & Déploiement", "kw": '"Cloud" OR "DevOps" OR "MLOps" Intern'},
-    {"prio": 8, "domain": "Software Engineering (Python / C#)", "kw": '"Software Engineer" OR "Python Developer" Intern'},
-    {"prio": 9, "domain": "Full Stack / Backend / Graduation Internship", "kw": '"Full Stack" OR "Backend" OR "Graduation Internship"'},
-    {"prio": 10, "domain": "Data Science & Data Engineering", "kw": '"Data Science" OR "Data Engineer" Intern'},
+    {"prio": 6, "domain": "Computer Vision", "kw": '"Computer Vision" OR "Image Processing" Intern'},
+    {"prio": 7, "domain": "Master Thesis / MSc Thesis CS & AI", "kw": '"Master Thesis" OR "MSc Thesis" "AI" OR "Software" OR "Machine Learning"'},
+    {"prio": 8, "domain": "Stage Développeur / Ingénieur Informatique / IA (Suisse, Lux, BE)", "kw": '"Stage" "Développeur" OR "Full Stack" OR "Intelligence Artificielle" OR "Informatique"'},
+    {"prio": 9, "domain": "Cloud & DevOps & MLOps", "kw": '"Cloud" OR "DevOps" OR "MLOps" Intern'},
+    {"prio": 10, "domain": "Mobile / Flutter / Embedded / Computer Science", "kw": '"Computer Science" OR "Mobile" OR "Flutter" OR "Embedded" Intern'},
+    {"prio": 11, "domain": "Data Science & Data Engineering", "kw": '"Data Science" OR "Data Engineer" Intern'},
+    {"prio": 12, "domain": "Graduation Internship CS / Dev / AI", "kw": '"Graduation Internship" "Software" OR "AI" OR "Data"'},
 ]
 
 
@@ -440,8 +442,9 @@ class LinkedInEasyApplyOrchestrator:
                     self.browser_agent.close()
                     return 0
 
-        # Scraping de la file d'attente (Support multi-domaines prioritaires IA -> Data)
-        target_queue_size = max(40, self.max_applications * 2)
+        # Scraping de la file d'attente (Quota équilibré par piste pour couvrir IA + Software + Full Stack + Dev + Mobile + Data)
+        target_queue_size = max(80, self.max_applications * 3)
+        per_track_cap = max(8, (target_queue_size // len(DOMAIN_PRIORITIES)) + 3)
         queue = []
         seen_job_ids = set()
 
@@ -452,23 +455,24 @@ class LinkedInEasyApplyOrchestrator:
         )
 
         if is_multi_track:
-            print(f"\n🚀 [Multi-Pistes Europe] Recherche par ordre strict de priorité (1. IA -> 8. Data)...")
+            print(f"\n🚀 [Multi-Pistes Ingénieur Informatique Europe] Scan équilibré sur {len(DOMAIN_PRIORITIES)} pistes (IA, Software, Full Stack, Dev, Cloud, Mobile, Data)...")
             for track in DOMAIN_PRIORITIES:
                 if len(queue) >= target_queue_size:
                     break
                 p_num = track["prio"]
                 p_name = track["domain"]
                 p_kw = track["kw"]
-                print(f"\n🔎 [Priorité {p_num} : {p_name}] Sourcing : {p_kw} ({self.location})...")
+                track_limit = min(per_track_cap, target_queue_size - len(queue))
+                print(f"\n🔎 [Piste {p_num}/{len(DOMAIN_PRIORITIES)} : {p_name}] Sourcing : {p_kw} ({self.location})...")
                 sub_queue = self.browser_agent.search_easy_apply_jobs(
                     keywords=p_kw,
                     location=self.location,
-                    max_jobs=target_queue_size - len(queue),
+                    max_jobs=track_limit,
                     applied_ids=applied_identifiers.union(seen_job_ids),
                     easy_apply_only=not self.all_jobs,
                     exclude_france=self.exclude_france,
-                    under_10_applicants=self.under_10_applicants,
-                    max_applicants_threshold=self.max_applicants,
+                    under_10_applicants=False,
+                    max_applicants_threshold=100,
                     time_filter=self.time_filter,
                 )
                 added_count = 0
