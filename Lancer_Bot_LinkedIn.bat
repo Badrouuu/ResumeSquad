@@ -81,36 +81,36 @@ set /p choice="Votre choix (0-9) : "
 
 if "%choice%"=="1" (
     echo.
-    echo [*] Demarrage du Mode 100%% AUTONOME 24/7 [Headless Daemon 60 min, delais 25-55s, Regle 6]...
+    echo [*] Demarrage du Mode 100%% AUTONOME 24/7 [Headless Daemon 60 min, delais 25-55s, toutes concurrences + Regle 6]...
     echo [*] Appuyez sur Ctrl+C pour arreter proprement le worker autonome.
-    %PY_CMD% backend\run_linkedin_easy_apply.py --daemon --headless --interval 60 --all-jobs --location "Europe" --keywords "all" --time-filter 24h --max-apps 15 --min-delay 25 --max-delay 55 --exclude-france --under-10-applicants
+    %PY_CMD% backend\run_linkedin_easy_apply.py --daemon --headless --interval 60 --all-jobs --location "Europe" --keywords "all" --time-filter 24h --max-apps 15 --min-delay 25 --max-delay 55 --exclude-france --allow-high-competition
     echo.
     pause
     goto menu
 )
 if "%choice%"=="2" (
     echo.
-    echo [*] Lancement du Mode Volume MAX Europe + UE [Priorite P1-P8, 25 candidatures, Stage 1+2, Regle 6]...
-    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Europe" --keywords "all" --time-filter 24h --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --under-10-applicants
+    echo [*] Lancement du Mode Volume MAX Europe + UE [Priorite P1-P10, 25 candidatures, Stage 1+2, Regle 6]...
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Europe" --keywords "all" --time-filter 24h --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --allow-high-competition
     echo.
     pause
     goto menu
 )
 if "%choice%"=="3" (
     echo.
-    echo [*] Lancement du Mode Easy Apply Exclusif Europe [Priorite P1-P8, 100%% LinkedIn, Stage 1+2]...
-    %PY_CMD% backend\run_linkedin_easy_apply.py --once --location "Europe" --keywords "all" --time-filter 24h --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --under-10-applicants
+    echo [*] Lancement du Mode Easy Apply Exclusif Europe [Priorite P1-P10, 100%% LinkedIn, Stage 1+2, Regle 6]...
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --location "Europe" --keywords "all" --time-filter 24h --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --allow-high-competition
     echo.
     pause
     goto menu
 )
 if "%choice%"=="4" (
     echo.
-    echo [*] [1/2] Lancement du scan cible SUISSE [7 jours, Priorite P1-P8, 25 offres]...
-    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Suisse" --keywords "all" --time-filter week --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --under-10-applicants
+    echo [*] [1/2] Lancement du scan cible SUISSE [7 jours, Priorite P1-P10, 25 offres]...
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Suisse" --keywords "all" --time-filter week --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --allow-high-competition
     echo.
-    echo [*] [2/2] Lancement du scan cible LUXEMBOURG [7 jours, Priorite P1-P8, 25 offres]...
-    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Luxembourg" --keywords "all" --time-filter week --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --under-10-applicants
+    echo [*] [2/2] Lancement du scan cible LUXEMBOURG [7 jours, Priorite P1-P10, 25 offres]...
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Luxembourg" --keywords "all" --time-filter week --max-apps 25 --min-delay 15 --max-delay 35 --exclude-france --allow-high-competition
     echo.
     pause
     goto menu
@@ -126,7 +126,7 @@ if "%choice%"=="5" (
 if "%choice%"=="6" (
     echo.
     echo [*] Lancement en mode simulation Dry-Run Europe [Sans envoi reel, Stage 1+2, Regle 6]...
-    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Europe" --keywords "all" --time-filter 24h --dry-run --exclude-france --under-10-applicants
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --location "Europe" --keywords "all" --time-filter 24h --dry-run --exclude-france --allow-high-competition
     echo.
     pause
     goto menu

@@ -715,8 +715,10 @@ class LinkedInBrowserAgent:
             filter_parts.append("Easy Apply")
         else:
             filter_parts.append("Easy Apply + Portails Externes")
-        if under_10_applicants:
-            filter_parts.append(f"Moins de {max_applicants_threshold} candidats (f_EA=true)")
+        if under_10_applicants and max_applicants_threshold <= 10:
+            filter_parts.append("Moins de 10 candidats (f_EA=true)")
+        else:
+            filter_parts.append("Toutes concurrences (Règle 6 : ATS externes & <=48h autorisés)")
         if time_filter == "24h":
             filter_parts.append("Dernières 24h (f_TPR=r86400)")
         elif time_filter == "week":

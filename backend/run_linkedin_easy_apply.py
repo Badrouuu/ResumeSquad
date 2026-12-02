@@ -145,20 +145,20 @@ def main():
         "--under-10-applicants",
         dest="under_10_applicants",
         action="store_true",
-        default=True,
-        help="Cibler uniquement les offres à très faible concurrence (<= 10 candidats, filtre LinkedIn f_EA=true)",
+        default=False,
+        help="Activer le filtre strict <= 10 candidats (f_EA=true, désactivé par défaut au profit de la Règle 6)",
     )
     parser.add_argument(
         "--allow-high-competition",
         dest="under_10_applicants",
         action="store_false",
-        help="Autoriser les offres à forte concurrence (> 10 candidats)",
+        help="Désactiver le filtre < 10 candidats (par défaut : Règle 6 appliquée)",
     )
     parser.add_argument(
         "--max-applicants",
         type=int,
-        default=10,
-        help="Nombre maximal de candidats autorisés sur une offre (défaut : 10)",
+        default=100,
+        help="Seuil de saturation Easy Apply > 96h selon la Règle 6 (défaut : 100)",
     )
 
     parser.add_argument(
