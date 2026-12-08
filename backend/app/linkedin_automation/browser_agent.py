@@ -1507,6 +1507,15 @@ class LinkedInBrowserAgent:
 
         print(f"\n🚀 [Easy Apply] Démarrage de la postulation pour {company} — {title}")
 
+        # 0. Nettoyage préventif de toute modale / <dialog open> résiduelle qui bloquerait le clic
+        try:
+            if self.page.locator("dialog[open], [data-testid='dialog']").count() > 0:
+                print("   🧹 [Nettoyage] Modale résiduelle détectée avant clic Easy Apply -> fermeture...")
+                self._dismiss_modal()
+                time.sleep(0.5)
+        except Exception:
+            pass
+
         # 1. Détection du bouton Candidature Simplifiée
         apply_btn_selectors = [
             "button.jobs-apply-button",
@@ -1526,11 +1535,25 @@ class LinkedInBrowserAgent:
             print("❌ [Easy Apply] Aucun bouton 'Candidature simplifiée' trouvé sur cette page.")
             return {"success": False, "error": "Bouton Easy Apply introuvable"}
 
-        # Clic avec délai humain
-        bbox = apply_btn.bounding_box()
-        if bbox:
-            self.human_mouse_move(bbox["x"] + bbox["width"] / 2, bbox["y"] + bbox["height"] / 2)
-        apply_btn.click()
+        # Clic sécurisé avec délai humain et reprise anti-<dialog> intercepteur (zéro crash TimeoutError)
+        try:
+            bbox = apply_btn.bounding_box()
+            if bbox:
+                self.human_mouse_move(bbox["x"] + bbox["width"] / 2, bbox["y"] + bbox["height"] / 2)
+            apply_btn.click(timeout=8000)
+        except Exception as click_err:
+            print(f"   ⚠️ [Reprise Clic Easy Apply] Modale/overlay intercepteur détecté ({str(click_err)[:80]}). Fermeture forcée et nouvel essai...")
+            self._dismiss_modal()
+            time.sleep(0.8)
+            try:
+                apply_btn.click(timeout=6000, force=True)
+            except Exception as click_err2:
+                print(f"   ❌ [Easy Apply] Impossible de cliquer sur Candidature simplifiée : {str(click_err2)[:100]}")
+                return {
+                    "success": False,
+                    "status": "action_manuelle_requise",
+                    "error": "Bouton Easy Apply bloqué par une boîte de dialogue LinkedIn",
+                }
         self.human_delay(2, 3)
 
         # 2. Gestion de la modale multi-étapes (support balise <dialog> HTML5 et conteneurs classiques)
@@ -2144,22 +2167,46 @@ class LinkedInBrowserAgent:
         return {"success": False, "error": "Nombre maximal d'étapes atteint"}
 
     def _dismiss_modal(self):
-        """Ferme proprement la modale de candidature en cours."""
+        """Ferme proprement toute modale ou <dialog open> résiduelle sur LinkedIn."""
         if not self.page:
             return
         try:
-            close_btn = self.page.locator(
-                "dialog button[aria-label='Ignorer'], button[aria-label='Ignorer'], button[aria-label='Dismiss'], button[aria-label='Fermer'], button.artdeco-modal__dismiss, [data-test-modal-close-btn]"
-            ).first
-            if close_btn.is_visible():
-                close_btn.click()
-                time.sleep(0.8)
-                # Confirmer l'abandon si demandé
-                discard_btn = self.page.locator(
-                    "button[data-control-name='discard_application_confirm_btn'], button:has-text('Abandonner'), button:has-text('Discard'), [data-test-dialog-primary-btn]"
+            for _ in range(2):
+                close_btn = self.page.locator(
+                    "dialog button[aria-label='Ignorer'], dialog button[aria-label='Dismiss'], "
+                    "dialog button[aria-label='Fermer'], dialog button[aria-label='Close'], "
+                    "dialog button:has-text('Terminé'), dialog button:has-text('Done'), "
+                    "button[aria-label='Ignorer'], button[aria-label='Dismiss'], "
+                    "button[aria-label='Fermer'], button.artdeco-modal__dismiss, [data-test-modal-close-btn]"
                 ).first
-                if discard_btn.is_visible():
-                    discard_btn.click()
+                if close_btn.count() > 0 and close_btn.is_visible():
+                    close_btn.click(timeout=2500, force=True)
+                    time.sleep(0.6)
+                    # Confirmer l'abandon si demandé
+                    discard_btn = self.page.locator(
+                        "button[data-control-name='discard_application_confirm_btn'], button:has-text('Abandonner'), button:has-text('Discard'), [data-test-dialog-primary-btn]"
+                    ).first
+                    if discard_btn.count() > 0 and discard_btn.is_visible():
+                        discard_btn.click(timeout=2500, force=True)
+                        time.sleep(0.5)
+                else:
+                    break
+
+            # Si un <dialog open> persiste malgré tout, touche Échap + fermeture DOM native
+            if self.page.locator("dialog[open], [data-testid='dialog']").count() > 0:
+                try:
+                    self.page.keyboard.press("Escape")
+                    time.sleep(0.4)
+                except Exception:
+                    pass
+                try:
+                    self.page.evaluate("""() => {
+                        document.querySelectorAll('dialog[open]').forEach(d => {
+                            try { d.close(); } catch (e) { d.removeAttribute('open'); }
+                        });
+                    }""")
+                except Exception:
+                    pass
         except Exception:
             pass
 
