@@ -738,14 +738,11 @@ class LinkedInEasyApplyOrchestrator:
                 else:
                     active_cv_path = self.cv_pdf_path
 
-            # Génération de la lettre de motivation uniquement pour les portails externes (économise 50% du quota Gemini sur Easy Apply)
-            letter_text = ""
-            letter_pdf_path = None
-            if apply_type == "external":
-                letter_text = self.gemini_agent.generate_cover_letter(desc, title, company, language=offer_lang)
-                letter_pdf_path = self.gemini_agent.export_pdf(
-                    letter_text, title, company, output_dir=str(self.output_dir), language=offer_lang
-                )
+            # Génération systématique de la lettre de motivation PDF (Easy Apply ET portails externes)
+            letter_text = self.gemini_agent.generate_cover_letter(desc, title, company, language=offer_lang)
+            letter_pdf_path = self.gemini_agent.export_pdf(
+                letter_text, title, company, output_dir=str(self.output_dir), language=offer_lang
+            )
 
             if apply_type == "external":
                 print(f"   🌐 [Site Externe / ATS Détecté] Redirection vers le portail recruteur pour {company}...")
