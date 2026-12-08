@@ -488,37 +488,48 @@ class LinkedInBrowserAgent:
                 time.sleep(random.uniform(0.15, 0.35))  # Micro-pause de réflexion
 
     def verify_linkedin_login(self) -> bool:
-        """Vérifie si la session est bien authentifiée sur LinkedIn."""
+        """Vérifie si la session est bien authentifiée sur LinkedIn (robuste en mode headless)."""
         if not self.page:
             return False
+        cookies = self.context.cookies() if self.context else []
+        has_li_at = any(c.get("name") == "li_at" and len(c.get("value", "")) > 15 for c in cookies)
+
+        print("🔑 [Session] Vérification de la connexion à LinkedIn...")
+        nav_ok = False
+        for check_url in ("https://www.linkedin.com/jobs/", "https://www.linkedin.com/feed/"):
+            try:
+                self.page.goto(check_url, wait_until="commit", timeout=45000)
+                self.human_delay(2.5, 3.5)
+                nav_ok = True
+                break
+            except Exception as e:
+                print(f"⚠️ [Session] Chargement lent sur {check_url} ({str(e)[:80]}), essai suivant...")
+                continue
+
         try:
-            # 1. Vérification par jeton de session maître li_at
-            cookies = self.context.cookies() if self.context else []
-            has_li_at = any(c.get("name") == "li_at" and len(c.get("value", "")) > 15 for c in cookies)
-
-            print("🔑 [Session] Vérification de la connexion à LinkedIn...")
-            self.page.goto("https://www.linkedin.com/feed/", wait_until="domcontentloaded", timeout=25000)
-            self.human_delay(2, 3)
-
-            current_url = self.page.url
-            if "login" in current_url or "authwall" in current_url or "signup" in current_url:
+            current_url = (self.page.url or "").lower()
+            if any(bad in current_url for bad in ("login", "authwall", "signup", "checkpoint/challenge")):
                 return False
 
-            logged_in_indicator = self.page.locator(
-                ".global-nav__me, .search-global-typeahead, nav.global-nav, a[href*='/in/'], .feed-identity-module"
-            ).first
-            if logged_in_indicator.is_visible(timeout=5000):
-                print("✅ [Session] Authentification LinkedIn active et valide !")
-                return True
+            if nav_ok:
+                logged_in_indicator = self.page.locator(
+                    ".global-nav__me, .search-global-typeahead, nav.global-nav, a[href*='/in/'], .feed-identity-module"
+                ).first
+                try:
+                    if logged_in_indicator.is_visible(timeout=5000):
+                        print("✅ [Session] Authentification LinkedIn active et valide !")
+                        return True
+                except Exception:
+                    pass
 
-            if has_li_at and "login" not in current_url and "authwall" not in current_url:
+            if has_li_at and not any(bad in current_url for bad in ("login", "authwall", "signup")):
                 print("✅ [Session] Session confirmée via le jeton de sécurité 'li_at' !")
                 return True
 
-            return True
+            return nav_ok
         except Exception as e:
             print(f"⚠️ [Session] Avertissement vérification: {e}")
-            return False
+            return has_li_at
 
     def wait_for_manual_login(self, timeout_sec: int = 300) -> bool:
         """
