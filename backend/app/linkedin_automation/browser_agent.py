@@ -649,6 +649,23 @@ class LinkedInBrowserAgent:
     # ÉTAPE 2 : SCRAPING DE LA FILE D'ATTENTE (SOURCING EASY APPLY)
     # =========================================================================
 
+    def _safe_goto(self, url: str, timeout_ms: int = 35000) -> bool:
+        """Navigation Playwright résiliente : essaie domcontentloaded puis repli sur commit sans jamais planter."""
+        if not self.page:
+            return False
+        try:
+            self.page.goto(url, wait_until="domcontentloaded", timeout=timeout_ms)
+            return True
+        except Exception as e1:
+            print(f"   ⚠️ [Navigation Lente] Timeout domcontentloaded ({str(e1)[:70]}), reprise en mode 'commit'...")
+            try:
+                self.page.goto(url, wait_until="commit", timeout=timeout_ms)
+                time.sleep(3.0)
+                return True
+            except Exception as e2:
+                print(f"   ⚠️ [Navigation Échouée] Impossible de charger l'URL ({str(e2)[:80]}). Piste/offre passée proprement.")
+                return False
+
     def search_easy_apply_jobs(
         self,
         keywords: str = "Machine Learning Stage",
@@ -736,7 +753,8 @@ class LinkedInBrowserAgent:
         filter_label = " | ".join(filter_parts)
 
         print(f"\n🔍 [Sourcing] Navigation vers les offres LinkedIn ({filter_label}) : {keywords} ({location})")
-        self.page.goto(search_url, wait_until="domcontentloaded", timeout=30000)
+        if not self._safe_goto(search_url, timeout_ms=40000):
+            return jobs_queue
         self.human_delay(2.5, 4.0)
         self.human_scroll(min_scrolls=3, max_scrolls=6)
 
@@ -1151,7 +1169,8 @@ class LinkedInBrowserAgent:
             current = self.page.url
             # Si on n'est pas encore sur cette offre, naviguer vers l'URL
             if job_url not in current and ("/view/" not in current or job_url.split("/view/")[-1].split("/")[0] not in current):
-                self.page.goto(job_url, wait_until="domcontentloaded", timeout=25000)
+                if not self._safe_goto(job_url, timeout_ms=35000):
+                    return ""
                 self.human_delay(1.5, 2.5)
                 self.human_scroll(min_scrolls=2, max_scrolls=4)
 

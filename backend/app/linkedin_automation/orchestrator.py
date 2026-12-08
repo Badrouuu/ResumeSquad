@@ -909,7 +909,19 @@ class LinkedInEasyApplyOrchestrator:
 
         try:
             while True:
-                self.run_worker_cycle()
+                try:
+                    self.run_worker_cycle()
+                except KeyboardInterrupt:
+                    raise
+                except Exception as cycle_err:
+                    print(f"\n⚠️ [Daemon Recovery] Erreur inattendue dans le cycle ({str(cycle_err)[:160]}).")
+                    print("   🔄 Nettoyage de Chromium et reprise automatique dans 5 minutes...")
+                    try:
+                        self.browser_agent.close()
+                    except Exception:
+                        pass
+                    time.sleep(300)
+                    continue
                 wait_seconds = cycle_interval_minutes * 60 + random.randint(30, 180)
                 print(f"\n😴 [Veille] Prochain scan d'offres dans {wait_seconds // 60} minutes...")
                 time.sleep(wait_seconds)
