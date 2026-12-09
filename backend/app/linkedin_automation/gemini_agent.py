@@ -1222,21 +1222,48 @@ FORM QUESTION: "{q}"
             )
 
         lang_rule = "Write in natural, human FRENCH." if is_fr else "Write in natural, human ENGLISH."
-        prompt = f"""Write a short, genuine direct outreach message (3 to 4 lines max, under 95 words) from Badroudine Bacar to {recruiter_name or 'the hiring manager'} about the {job_title} internship at {company}.
+        greeting_hint = (
+            f"Start with 'Bonjour {first_name},'" if (is_fr and first_name)
+            else ("Start with 'Bonjour,'" if is_fr else (f"Start with 'Hi {first_name},'" if first_name else "Start with 'Hello,'"))
+        )
+        signoff_hint = "End with 'Bien cordialement,\\nBadroudine Bacar'." if is_fr else "End with 'Best regards,\\nBadroudine Bacar'."
+
+        prompt = f"""Write a short, genuinely motivated direct outreach message (90 to 125 words, 2-3 short paragraphs) from Badroudine Bacar to {recruiter_name or 'the hiring team'} specifically for the "{job_title}" internship at "{company}".
+
+MANDATORY CONTENT RULES:
+1. {greeting_hint}
+2. In the VERY FIRST SENTENCE, explicitly mention BOTH the exact role title ("{job_title}") AND the exact company name ("{company}"). NEVER open with "Hi, I am Badroudine Bacar...".
+3. Explain WHY this specific role at {company} caught your attention by referencing 1 or 2 concrete technical missions, products, or tools actually described in the job excerpt below.
+4. Connect those exact missions to 1 or 2 verified projects you actually built (pick ONLY what genuinely fits):
+   - Etiquette Jaune (on-device OCR Computer Vision + TypeScript/Firebase serverless backend)
+   - Antigravity (autonomous LLM/RAG pipeline using Gemini API, strict JSON validation, and local LLM orchestration)
+   - VectorWord (FastAPI semantic search backend with Word2Vec embeddings, Docker, Next.js/TypeScript, Supabase)
+   - EILCO PIC (relational SQL/PostgreSQL schema and Python/Pandas backend automation)
+   - Draw1 (C# .NET Core / Entity Framework REST API with Swagger and Angular frontend)
+5. Briefly state practical fit: final-year AI & Computer Engineering student at EILCO, EU citizen (no visa needed), available March 2027 for 6 months.
+6. {signoff_hint}
+
 STRICT STYLE RULES:
 - {lang_rule}
-- NO bullet points, NO bold text, NO markdown, NO em-dashes ("—"), NO robotic buzzwords ("passionate", "synergy", "cutting-edge", "thrilled").
-- Mention availability: March 2027 for 6 months (final-year AI engineering student at EILCO, EU citizen).
-- Pick 1 or 2 real matching projects ONLY from: Etiquette Jaune (OCR + Firebase/TS), Antigravity (Gemini LLM/RAG + local LLM), VectorWord (FastAPI Word2Vec + Docker/Next.js), EILCO PIC (PostgreSQL), Draw1 (C# .NET Core + Angular).
-- Sound like a real engineering student writing directly, not an AI template.
+- NO bullet points, NO bold text, NO markdown, NO em-dashes ("—").
+- FORBIDDEN generic phrases: "passionate", "synergy", "cutting-edge", "thrilled", "would love to contribute", "your current needs", "scale your infrastructure", "your operations team".
+- Write like a real motivated engineering student talking peer-to-peer to an engineer or recruiter.
 
-JOB EXCERPT:
-{job_description[:1400]}"""
+JOB EXCERPT ({company} — {job_title}):
+{job_description[:2200]}"""
 
-        raw = self._call_gemini(prompt, json_mode=False, temperature=0.3)
+        raw = self._call_gemini(prompt, json_mode=False, temperature=0.35)
         if not raw:
             return ""
         cleaned = raw.strip().replace("—", ",").replace("**", "").replace("•", "").replace("- ", "")
+        # Garde-fou : s'assurer que le nom exact de l'entreprise est bien mentionné
+        if company and company.lower() not in cleaned.lower():
+            prefix = (
+                f"Concernant le poste {job_title} chez {company} :\n\n"
+                if is_fr
+                else f"Regarding the {job_title} internship at {company}:\n\n"
+            )
+            cleaned = prefix + cleaned
         return cleaned[:950]
 
     def resolve_form_choices(
