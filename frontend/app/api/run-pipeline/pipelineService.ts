@@ -81,7 +81,7 @@ Ton objectif : Adapter le CV de Badroudine Bacar pour maximiser son score ATS et
 - Bloc Compétences Techniques ATS (statique, directement après le Résumé Professionnel) :
   * Languages: Python, C#, TypeScript, SQL, PHP
   * AI & Machine Learning: PyTorch, TensorFlow Lite, Hugging Face, RAG Pipelines, Word2Vec / Gensim, Google ML Kit (OCR), LLM Orchestration
-  * Backend, Cloud & DevOps: FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2
+  * Backend, Cloud & DevOps: FastAPI, .NET Core, Docker, MLflow, DVC, Evidently AI, Pytest, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2
 
 === RÈGLES STRICTES DE GÉNÉRATION LLM (CHAMP D'ACTION RESTREINT) ===
 La personnalisation dynamique par l'IA est STRICTEMENT RESTREINTE À :
@@ -115,6 +115,11 @@ La personnalisation dynamique par l'IA est STRICTEMENT RESTREINTE À :
 4. "Draw1 — Full-Stack Card Game Simulator" (Pour rôles Software Engineering / .NET / Web) :
    - EN: "Built a RESTful API in C# (.NET Core, Entity Framework Core, SQLite) with Swagger documentation, integrated with an Angular frontend and Godot simulation client."
    - FR: "Développement d'une API RESTful en C# (.NET Core, Entity Framework Core, SQLite) avec documentation Swagger, interfacée avec un client de simulation Godot et un frontend Angular."
+5. "End-to-End MLOps Churn Prediction Pipeline" (Pour rôles MLOps / ML Engineer / Cloud / Data Science) :
+   - EN: "Built a reproducible Scikit-learn training pipeline with DVC dataset versioning, MLflow experiment tracking, and Evidently AI data-drift monitoring."
+   - EN: "Containerized a FastAPI/Uvicorn inference API in Docker with Pydantic v2 validation and automated Pytest/HTTPX CI tests via GitHub Actions."
+   - FR: "Conception d'un pipeline ML reproductible (Scikit-learn) avec versionnement des données sous DVC, suivi d'expériences MLflow et monitoring du data drift via Evidently AI."
+   - FR: "Conteneurisation Docker d'une API d'inférence FastAPI/Uvicorn avec validation Pydantic v2 et tests automatisés Pytest/HTTPX sous GitHub Actions CI/CD."
 
 === OFFRE D'EMPLOI CIBLÉE ===
 Entreprise fournie : ${cleanCompany ? cleanCompany : "NON SPÉCIFIÉE (À extraire impérativement du texte de l'offre ci-dessous, ex: Luxembourg Institute of Science and Technology - LIST)"}

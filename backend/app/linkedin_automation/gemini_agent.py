@@ -376,13 +376,14 @@ CANDIDATE GROUND TRUTH (DO NOT HALLUCINATE FACTS):
 - Full Name: Badroudine Bacar
 - Education: Master of Science in Computer Engineering - Major in Artificial Intelligence (2024-2027), EILCO Graduate School of Engineering, Calais, France | Preparatory Classes CPGE TSI (2022-2024), Lycee Antonin Artaud, Marseille, France.
 - Languages: French (Native), English (C1 - TOEIC 905/990).
-- Core Technical Stack: Python, C#, TypeScript, SQL, PHP | PyTorch, TensorFlow Lite, Hugging Face, RAG Pipelines, Word2Vec / Gensim, Google ML Kit (OCR), LLM Orchestration | FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2.
+- Core Technical Stack: Python, C#, TypeScript, SQL, PHP | PyTorch, TensorFlow Lite, Hugging Face, Scikit-learn, RAG Pipelines, Word2Vec / Gensim, Google ML Kit (OCR), LLM Orchestration | MLflow, DVC, Evidently AI, FastAPI, .NET Core, Docker, Pytest, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2.
 - Verified Experience & Projects:
   1. Founder & Lead Software Developer (Jun 2026 - Sep 2026) at Etiquette Jaune (Entrepreneurial Internship PEPITE): On-device Computer Vision OCR (Google ML Kit) + serverless TypeScript / Cloud Functions / Firestore backend.
   2. Antigravity: Autonomous LLM & RAG pipeline using Google Gemini API, structured JSON schemas, and few-shot prompting.
-  3. VectorWord / Guess-What: FastAPI semantic search backend computing cosine similarity across multilingual Word2Vec embeddings + Docker, Next.js 15, Supabase.
-  4. EILCO Project Management Platform (PIC): Relational SQL database design and backend ingestion pipeline for automated academic scheduling.
-  5. Draw1: C# / .NET Core / Entity Framework Core / SQLite REST API with Swagger and Angular frontend.
+  3. End-to-End MLOps Churn Prediction Pipeline: Reproducible Scikit-learn training & versioning with DVC and MLflow, containerized FastAPI/Uvicorn REST serving (Docker), Evidently AI data-drift monitoring, and Pytest/GitHub Actions CI/CD.
+  4. VectorWord / Guess-What: FastAPI semantic search backend computing cosine similarity across multilingual Word2Vec embeddings + Docker, Next.js 15, Supabase.
+  5. EILCO Project Management Platform (PIC): Relational SQL database design and backend ingestion pipeline for automated academic scheduling.
+  6. Draw1: C# / .NET Core / Entity Framework Core / SQLite REST API with Swagger and Angular frontend.
 
 FORMATTING CONSTRAINTS:
 - {lang_instruction}
@@ -546,9 +547,10 @@ Mots BANNIS : "Accomplished", "measured by", "significantly", "robust", "leverag
 
 POOL DE PROJETS VÉRIFIÉS (utilise uniquement ces noms exacts) :
 1. "Antigravity — Autonomous LLM & RAG Pipeline" (2026 | Lead AI Engineer | Python, FastAPI, Google Gemini API, Pydantic v2, LaTeX, Docker)
-2. "VectorWord / Guess-What — Semantic Search Engine" (2026 | Full-Stack & ML Engineer | Python, FastAPI, Gensim Word2Vec, NumPy, Docker, Supabase, Next.js 15, TypeScript)
-3. "EILCO Project Management & Scheduling Platform (PIC)" (2026 | Backend & Database Engineer | SQL, Python, FastAPI, Pandas, PostgreSQL)
-4. "Draw1 — Full-Stack Card Game Simulator" (2025 - 2026 | Software Engineer | C#, .NET Core, Entity Framework Core, SQLite, Angular, Godot)
+2. "End-to-End MLOps Churn Prediction Pipeline" (2026 | MLOps & ML Engineer | Python, Scikit-learn, MLflow, DVC, Evidently AI, FastAPI, Docker, Pytest, GitHub Actions)
+3. "VectorWord / Guess-What — Semantic Search Engine" (2026 | Full-Stack & ML Engineer | Python, FastAPI, Gensim Word2Vec, NumPy, Docker, Supabase, Next.js 15, TypeScript)
+4. "EILCO Project Management & Scheduling Platform (PIC)" (2026 | Backend & Database Engineer | SQL, Python, FastAPI, Pandas, PostgreSQL)
+5. "Draw1 — Full-Stack Card Game Simulator" (2025 - 2026 | Software Engineer | C#, .NET Core, Entity Framework Core, SQLite, Angular, Godot)
 
 OFFRE CIBLE :
 Entreprise : {company}
@@ -666,6 +668,16 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
                     ],
                     "tech": "C#, .NET Core, Entity Framework Core, SQLite, Angular, Godot",
                 },
+                {
+                    "name": "Pipeline MLOps de Prédiction de Churn (End-to-End)",
+                    "role": "MLOps & ML Engineer",
+                    "period": "2026",
+                    "bullets": [
+                        "Conception d'un pipeline ML reproductible (Scikit-learn RandomForest) avec versionnement des données sous DVC, suivi d'expériences MLflow et monitoring du data drift via Evidently AI.",
+                        "Conteneurisation Docker de l'API d'inférence FastAPI/Uvicorn avec validation Pydantic v2 et tests automatisés Pytest/HTTPX sous GitHub Actions CI/CD.",
+                    ],
+                    "tech": "Python, Scikit-learn, MLflow, DVC, Evidently AI, FastAPI, Docker, Pytest, CI/CD",
+                },
             ]
         else:
             if is_vision:
@@ -722,17 +734,31 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
                     ],
                     "tech": "C#, .NET Core, Entity Framework Core, SQLite, Angular, Godot",
                 },
+                {
+                    "name": "End-to-End MLOps Churn Prediction Pipeline",
+                    "role": "MLOps & ML Engineer",
+                    "period": "2026",
+                    "bullets": [
+                        "Built a reproducible Scikit-learn training pipeline with DVC dataset versioning, MLflow experiment tracking, and Evidently AI data-drift monitoring.",
+                        "Containerized a FastAPI/Uvicorn inference API in Docker with Pydantic v2 schema validation and automated Pytest/HTTPX CI tests via GitHub Actions.",
+                    ],
+                    "tech": "Python, Scikit-learn, MLflow, DVC, Evidently AI, FastAPI, Docker, Pytest, CI/CD",
+                },
             ]
 
-        if is_se:
-            selected = [all_projects[1], all_projects[3], all_projects[0]]
+        is_mlops = any(k in desc_lower for k in ("mlops", "mlflow", "devops", "cloud", "docker", "drift", "monitoring", "production ml", "deployment"))
+        if is_mlops:
+            selected = [all_projects[4], all_projects[0], all_projects[1]]
+            skills_prio = ["backend", "ai", "languages"]
+        elif is_se:
+            selected = [all_projects[1], all_projects[3], all_projects[4]]
             skills_prio = ["backend", "languages", "ai"]
         elif is_data:
-            selected = [all_projects[2], all_projects[1], all_projects[0]]
+            selected = [all_projects[4], all_projects[2], all_projects[1]]
             skills_prio = ["languages", "ai", "backend"]
         else:
-            selected = [all_projects[0], all_projects[1], all_projects[2]]
-            skills_prio = ["ai", "languages", "backend"]
+            selected = [all_projects[0], all_projects[4], all_projects[1]]
+            skills_prio = ["ai", "backend", "languages"]
 
         return {
             "tailoredTitle": t_title,
@@ -828,8 +854,8 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
             "Python", "C#", "TypeScript", "SQL (PostgreSQL, SQLite)", "PHP", "Dart", "Bash", "Pandas", "NumPy",
         ]
         backend_items = [
-            "FastAPI", ".NET Core", "Docker", "GCP (Firestore, Cloud Functions)",
-            "Supabase", "Next.js 15", "Git", "CI/CD", "Linux/WSL2",
+            "FastAPI", ".NET Core", "Docker", "MLflow", "DVC", "Evidently AI",
+            "GCP (Firestore, Cloud Functions)", "Supabase", "Next.js 15", "Pytest", "Git", "CI/CD", "Linux/WSL2",
         ]
 
         hl_skills = [str(s).lower().strip() for s in (cv_data.get("highlighted_skills_order") or []) if str(s).strip()]
@@ -1237,6 +1263,7 @@ MANDATORY CONTENT RULES:
 4. Connect those exact missions to 1 or 2 verified projects you actually built (pick ONLY what genuinely fits):
    - Etiquette Jaune (on-device OCR Computer Vision + TypeScript/Firebase serverless backend)
    - Antigravity (autonomous LLM/RAG pipeline using Gemini API, strict JSON validation, and local LLM orchestration)
+   - MLOps Churn Pipeline (reproducible Scikit-learn training with MLflow, DVC, Evidently AI drift monitoring, FastAPI/Docker, Pytest CI/CD)
    - VectorWord (FastAPI semantic search backend with Word2Vec embeddings, Docker, Next.js/TypeScript, Supabase)
    - EILCO PIC (relational SQL/PostgreSQL schema and Python/Pandas backend automation)
    - Draw1 (C# .NET Core / Entity Framework REST API with Swagger and Angular frontend)
