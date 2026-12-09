@@ -25,6 +25,7 @@ from .browser_agent import (
     is_paid_placement_agency,
     is_france_location,
     is_relevant_tech_role,
+    is_internship_or_thesis,
     should_reject_saturated_offer,
 )
 from .gemini_agent import GeminiCoverLetterGenerator
@@ -34,19 +35,21 @@ from .supabase_sync import SupabaseSync
 
 # Ordre strict de priorité des domaines d'opportunités (Demandé par l'utilisateur) :
 # 1. IA -> 2. Agentic -> 3. Computer Vision -> 4. ML -> 5. Cloud -> 6. Software Eng -> 7. Full Stack / Backend -> 8. Data
+# Requêtes booléennes STRICTEMENT parenthésées : (...domaine...) AND ("Intern" OR "Internship" OR "Stage")
+# Empêche LinkedIn de renvoyer des CDI / postes Senior à cause de la priorité d'opérateur OR vs AND !
 DOMAIN_PRIORITIES = [
-    {"prio": 1, "domain": "IA / Intelligence Artificielle", "kw": '"Artificial Intelligence" Intern'},
-    {"prio": 2, "domain": "Agentic AI / LLM Agents", "kw": '"Agentic" OR "AI Agents" OR "LLM" Intern'},
-    {"prio": 3, "domain": "Software Engineering (Python / C# / Java / C++)", "kw": '"Software Engineer" OR "Software Developer" Intern'},
-    {"prio": 4, "domain": "Full Stack / Backend / Frontend / Web", "kw": '"Full Stack" OR "Full-Stack" OR "Backend" OR "Frontend" Intern'},
-    {"prio": 5, "domain": "Machine Learning & Deep Learning", "kw": '"Machine Learning" OR "Deep Learning" Intern'},
-    {"prio": 6, "domain": "Computer Vision", "kw": '"Computer Vision" OR "Image Processing" Intern'},
-    {"prio": 7, "domain": "Master Thesis / MSc Thesis CS & AI", "kw": '"Master Thesis" OR "MSc Thesis" "AI" OR "Software" OR "Machine Learning"'},
-    {"prio": 8, "domain": "Stage Développeur / Ingénieur Informatique / IA (Suisse, Lux, BE)", "kw": '"Stage" "Développeur" OR "Full Stack" OR "Intelligence Artificielle" OR "Informatique"'},
-    {"prio": 9, "domain": "Cloud & DevOps & MLOps", "kw": '"Cloud" OR "DevOps" OR "MLOps" Intern'},
-    {"prio": 10, "domain": "Mobile / Flutter / Embedded / Computer Science", "kw": '"Computer Science" OR "Mobile" OR "Flutter" OR "Embedded" Intern'},
-    {"prio": 11, "domain": "Data Science & Data Engineering", "kw": '"Data Science" OR "Data Engineer" Intern'},
-    {"prio": 12, "domain": "Graduation Internship CS / Dev / AI", "kw": '"Graduation Internship" "Software" OR "AI" OR "Data"'},
+    {"prio": 1, "domain": "IA / Intelligence Artificielle (Stage)", "kw": '("Artificial Intelligence" OR "AI Engineer") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 2, "domain": "Agentic AI / LLM / RAG (Stage)", "kw": '("LLM" OR "Agentic" OR "Generative AI" OR "NLP") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 3, "domain": "Software Engineering (Stage)", "kw": '("Software Engineer" OR "Software Developer") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 4, "domain": "Full Stack / Backend / Frontend (Stage)", "kw": '("Full Stack" OR "Full-Stack" OR "Backend" OR "Frontend") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 5, "domain": "Machine Learning & Deep Learning (Stage)", "kw": '("Machine Learning" OR "Deep Learning") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 6, "domain": "Computer Vision (Stage)", "kw": '("Computer Vision" OR "Image Processing") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 7, "domain": "Master Thesis / MSc Thesis CS & AI", "kw": '("Master Thesis" OR "MSc Thesis") AND ("AI" OR "Machine Learning" OR "Software" OR "Data")', "f_e": False},
+    {"prio": 8, "domain": "Stage Développeur / Ingénieur Informatique / IA (FR)", "kw": '("Stage" OR "Stagiaire" OR "PFE") AND ("Développeur" OR "Full Stack" OR "Intelligence Artificielle" OR "Informatique")', "f_e": True},
+    {"prio": 9, "domain": "Cloud & DevOps & MLOps (Stage)", "kw": '("Cloud" OR "DevOps" OR "MLOps") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 10, "domain": "Mobile / Flutter / Embedded / CS (Stage)", "kw": '("Computer Science" OR "Mobile" OR "Flutter" OR "Embedded") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 11, "domain": "Data Science & Data Engineering (Stage)", "kw": '("Data Science" OR "Data Engineer") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 12, "domain": "Graduation Internship CS / Dev / AI", "kw": '"Graduation Internship" AND ("Software" OR "AI" OR "Data" OR "Machine Learning")', "f_e": False},
 ]
 
 
@@ -177,6 +180,8 @@ class LinkedInEasyApplyOrchestrator:
                 jurl = (j.get("url") or "").strip().rstrip("/")
                 ck = f"{(j.get('company') or '').lower().strip()}::{(j.get('title') or '').lower().strip()}"
                 if not jid or jid in seen_ids or jid in applied_identifiers or (jurl and jurl in applied_identifiers) or ck in applied_identifiers:
+                    continue
+                if not is_internship_or_thesis(j.get("title") or "")[0]:
                     continue
                 seen_ids.add(jid)
                 cleaned.append(j)
@@ -593,6 +598,7 @@ class LinkedInEasyApplyOrchestrator:
                                 max_applicants_threshold=100,
                                 time_filter=self.time_filter,
                                 start_offset=offset,
+                                internship_only=track.get("f_e", True),
                             )
                             page_added = 0
                             for j in sub_queue:
@@ -750,7 +756,16 @@ class LinkedInEasyApplyOrchestrator:
                     applied_identifiers.add(job_url.strip().rstrip("/"))
                 continue
 
-            # 2c. Contrôle Métier Strict : Écarter Customer Support, SAP ABAP, Mainframe, Finance, Bali, etc.
+            # 2c. Contrôle Strict Stage / Internship / Master Thesis (écarte tout CDI / Ingénieur classique)
+            is_intern_ok, intern_rej_reason = is_internship_or_thesis(title, desc)
+            if not is_intern_ok:
+                print(f"   🚫 [Filtre Stage] Offre non-stage écartée ({intern_rej_reason}) : {title} ({company}).")
+                applied_identifiers.add(job_id)
+                if job_url:
+                    applied_identifiers.add(job_url.strip().rstrip("/"))
+                continue
+
+            # 2d. Contrôle Métier Strict : Écarter Customer Support, SAP ABAP, Mainframe, Finance, Bali, etc.
             is_tech_ok, domain_reject_reason = is_relevant_tech_role(title, desc)
             if not is_tech_ok:
                 print(f"   🚫 [Filtre Métier IA/Tech] Offre hors cible écartée ({domain_reject_reason}) : {title} ({company}).")

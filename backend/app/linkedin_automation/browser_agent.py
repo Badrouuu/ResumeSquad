@@ -169,6 +169,34 @@ def is_paid_placement_agency(title: str = "", desc: str = "") -> Tuple[bool, str
     return False, ""
 
 
+def is_internship_or_thesis(title: str = "", desc: str = "") -> Tuple[bool, str]:
+    """
+    Filtre strict 0-token : ne conserve QUE les stages / internships / PFE / Master Thesis / Graduation Internship.
+    Écarte immédiatement les CDI / postes Senior / Lead / Staff / Principal / Manager / Ingénieur classique.
+    """
+    t = (title or "").lower().strip()
+    intern_title_pat = r"\b(?:intern|internship|interns|stage|stagiaire|pfe|thesis|m[ée]moire|graduation|co-?op|student\s+intern|working\s+student|trainee|apprentice)\b"
+    has_intern_in_title = bool(re.search(intern_title_pat, t))
+
+    # Rejet immédiat des titres Senior / Confirmé / Management sans mention explicite de stage
+    senior_pat = r"\b(?:senior|sr\.?|lead|staff|principal|director|head\s+of|vp\b|manager|architect|experienced|mid[\s-]level|cdi|permanent|engineer\s+(?:ii|iii|iv)|level\s+[2-9])\b"
+    if re.search(senior_pat, t) and not has_intern_in_title:
+        return False, "Poste confirmé / CDI / Senior (pas un stage)"
+
+    if has_intern_in_title:
+        return True, ""
+
+    # Si le titre ne dit pas 'Intern/Stage/Thesis', vérifier la description (uniquement si fournie)
+    if desc:
+        d = desc[:1500].lower()
+        if re.search(r"\b(?:6[\s-]month\s+intern|internship\s+program|end[\s-]of[\s-]studies\s+intern|master(?:'s)?\s+thesis|msc\s+thesis|stage\s+de\s+fin\s+d['’][ée]tudes|graduation\s+internship)\b", d):
+            return True, ""
+        return False, "Poste CDI / Ingénieur classique (aucune mention de stage / thesis)"
+
+    # Sur la carte de recherche seule (sans description) : exiger un signal stage/intern/thesis dans le titre
+    return False, "Titre sans mention Stage / Intern / Thesis"
+
+
 def is_relevant_tech_role(title: str = "", desc: str = "") -> Tuple[bool, str]:
     """
     Filtre métier strict pour le bot : écarte le support client, content management,
@@ -678,10 +706,11 @@ class LinkedInBrowserAgent:
         max_applicants_threshold: int = 100,
         time_filter: str = "24h",
         start_offset: int = 0,
+        internship_only: bool = True,
     ) -> List[Dict[str, Any]]:
         """
         Navigue sur LinkedIn Jobs avec filtres optionnels 'Candidature simplifiée' (f_AL=true),
-        'Dernières 24h/Semaine' (f_TPR) et geoId précis — sans limite < 10 candidats (Règle 6 appliquée).
+        'Stage / Internship' (f_E=1), 'Dernières 24h/Semaine' (f_TPR) et geoId précis.
         """
         if not self.page:
             raise RuntimeError("La page Playwright n'est pas initialisée.")
@@ -693,6 +722,8 @@ class LinkedInBrowserAgent:
         encoded_kw = urllib.parse.quote(keywords)
         encoded_loc = urllib.parse.quote(location)
         al_param = "&f_AL=true" if easy_apply_only else ""
+        # f_E=1 : filtre officiel LinkedIn Niveau d'expérience = Stage / Internship
+        exp_param = "&f_E=1" if internship_only else ""
         # Filtre f_EA=true (< 10 candidats) retiré définitivement pour maximiser le volume d'offres
         ea_param = ""
 
@@ -736,10 +767,12 @@ class LinkedInBrowserAgent:
         start_param = f"&start={start_offset}" if start_offset > 0 else ""
         search_url = (
             f"https://www.linkedin.com/jobs/search/?keywords={encoded_kw}"
-            f"&location={encoded_loc}{geo_param}{al_param}{ea_param}{tpr_param}&sortBy=DD{start_param}"
+            f"&location={encoded_loc}{geo_param}{al_param}{exp_param}{ea_param}{tpr_param}&sortBy=DD{start_param}"
         )
 
         filter_parts = []
+        if internship_only:
+            filter_parts.append("Stage/Intern (f_E=1)")
         if easy_apply_only:
             filter_parts.append("Easy Apply")
         else:
@@ -911,7 +944,13 @@ class LinkedInBrowserAgent:
                     if not loc:
                         loc = location
 
-                # 3. Filtre EILCO Mobilité Internationale (Interdiction de postuler en France)
+                # 3. Filtre strict Stage / Internship / Thesis sur le titre de la carte (0 token)
+                is_intern_card, intern_reject = is_internship_or_thesis(clean_title)
+                if not is_intern_card:
+                    print(f"   🚫 [Filtre Stage] Offre CDI/Ingénieur écartée dès la liste : {clean_title} ({intern_reject})")
+                    continue
+
+                # 4. Filtre EILCO Mobilité Internationale (Interdiction de postuler en France)
                 if exclude_france and (is_france_location(loc) or is_france_location(clean_title)):
                     print(f"   🚫 [Filtre EILCO] Offre en France écartée : {clean_title} ({loc})")
                     continue
