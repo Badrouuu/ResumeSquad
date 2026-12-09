@@ -343,12 +343,12 @@ def run_ats_boards_cycle(
         temp_letter.write_text(letter_text, encoding="utf-8")
         temp_res = output_dir / f"res_ats_{jid}_{uuid.uuid4().hex[:6]}.json"
 
-        # Contact recruteur (email direct dans la fiche) + outreach conditionnel
+        # Contact recruteur (email direct dans la fiche) + message motivé dès qu'un email est trouvé (sans seuil de score)
         from .browser_agent import LinkedInBrowserAgent
         emails = LinkedInBrowserAgent.extract_emails_from_text(desc)
         recruiter_contact = {"email": emails[0]} if emails else {}
         outreach_msg = ""
-        if recruiter_contact and prio >= 8:
+        if recruiter_contact:
             outreach_msg = gemini.generate_short_outreach(company, title, "", desc, language=lang)
 
         if prepare_only:

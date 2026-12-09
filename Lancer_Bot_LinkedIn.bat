@@ -1,17 +1,17 @@
 @echo off
 rem ====================================================================
 rem ResumeSquad - Radar & Preparation Dossiers Europe (Hors France)
-rem Mode 0 Envoi Auto : Scan exhaustif + CV/Lettre PDF + Discord + Supabase
+rem Mode 0 Envoi Auto : Toutes offres de stage valides -> CV + Lettre + Discord + Supabase
 rem ====================================================================
 chcp 65001 >nul
 cd /d "%~dp0"
 
 :menu
 echo ====================================================================
-echo    ResumeSquad - Scan Complet Europe [Mode Preparation - 0 Envoi Auto]
+echo    ResumeSquad - Stages Europe [Mode Preparation - 0 Envoi Auto]
 echo    Couverture : Toute l'Europe + Suisse [France Exclue - EILCO]
-echo    Sources    : LinkedIn (Easy Apply + Externes 7j) + Greenhouse/Lever
-echo    Sortie     : CV + Lettre PDF sur-mesure + Contact RH + Discord + Supabase
+echo    Sources    : LinkedIn Stages (f_E=1) + Greenhouse/Lever
+echo    Sortie     : Toutes offres PASS -> CV + Lettre PDF + Contact RH + Discord + Supabase
 echo ====================================================================
 
 rem 1. Verification de Python (support python et py launcher)
@@ -52,37 +52,54 @@ rem 4. Verification de la session LinkedIn
 set HAS_SESSION=1
 if not exist "backend\data\cookies.json" if not exist "backend\data\linkedin_user_profile\Default" set HAS_SESSION=0
 if "%HAS_SESSION%"=="0" (
-    echo [INFO] Aucune session LinkedIn detectee. Utilisez [2] pour vous connecter une premiere fois.
+    echo [INFO] Aucune session LinkedIn detectee. Utilisez [3] pour vous connecter une premiere fois.
     echo.
 )
 
 echo.
-echo  [1] SCAN COMPLET EUROPE [LinkedIn Easy Apply + Externes 7j pagines + Greenhouse/Lever - 0 envoi auto]
-echo  [2] Connexion / Verification Session LinkedIn [Fenetre ouverte]
-echo  [3] Lancer le Dashboard Web ResumeSquad [http://localhost:3000]
+echo  [1] SCAN QUOTIDIEN -24h EUROPE [Offres fraiches du jour : LinkedIn Easy Apply + Externes + Greenhouse/Lever]
+echo  [2] SCAN RATTRAPAGE 7 JOURS EUROPE [Si tu n'as pas lance depuis plusieurs jours, pages 1-4]
+echo  [3] Connexion / Verification Session LinkedIn [Fenetre ouverte]
+echo  [4] Lancer le Dashboard Web ResumeSquad [http://localhost:3000]
 echo  [0] Quitter
 echo.
 set "choice="
-set /p choice="Votre choix (0-3) : "
+set /p choice="Votre choix (0-4) : "
 
 if "%choice%"=="1" (
     echo.
     echo ====================================================================
-    echo  [ETAPE 1/2] Scan Exhaustif LinkedIn Europe [7 jours, Easy Apply + Externes, 12 pistes, pages 1-2]
-    echo  Aucun envoi automatique : generation CV + Lettre + Discord + Supabase
+    echo  [ETAPE 1/2] Scan Quotidien -24h LinkedIn Europe [Stages uniquement, Easy Apply + Externes]
+    echo  Toutes les offres valides -> CV + Lettre + Discord + Supabase [0 envoi auto]
     echo ====================================================================
-    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --exhaustive --prepare-only --location "Europe" --keywords "all" --time-filter week --max-apps 200 --exclude-france --allow-high-competition
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --exhaustive --prepare-only --location "Europe" --keywords "all" --time-filter 24h --max-apps 200 --exclude-france --allow-high-competition
     echo.
     echo ====================================================================
     echo  [ETAPE 2/2] Scan Startups IA Europe [Greenhouse + Lever API direct - 0 envoi auto]
     echo ====================================================================
     %PY_CMD% backend\run_ats_boards.py --prepare-only --max-apps 100
     echo.
-    echo [OK] Scan Complet Europe termine ! Tous les dossiers prets sont dans backend\output\, Discord et Supabase.
+    echo [OK] Scan Quotidien -24h termine ! Dossiers prets dans backend\output\, Discord et Supabase.
     pause
     goto menu
 )
 if "%choice%"=="2" (
+    echo.
+    echo ====================================================================
+    echo  [ETAPE 1/2] Scan Rattrapage 7 Jours LinkedIn Europe [Stages uniquement, pages 1-4]
+    echo ====================================================================
+    %PY_CMD% backend\run_linkedin_easy_apply.py --once --all-jobs --exhaustive --prepare-only --location "Europe" --keywords "all" --time-filter week --max-apps 300 --exclude-france --allow-high-competition
+    echo.
+    echo ====================================================================
+    echo  [ETAPE 2/2] Scan Startups IA Europe [Greenhouse + Lever API direct - 0 envoi auto]
+    echo ====================================================================
+    %PY_CMD% backend\run_ats_boards.py --prepare-only --max-apps 100
+    echo.
+    echo [OK] Scan Rattrapage 7 jours termine !
+    pause
+    goto menu
+)
+if "%choice%"=="3" (
     echo.
     echo [*] Ouverture du navigateur Chromium pour connexion LinkedIn...
     %PY_CMD% backend\run_linkedin_easy_apply.py --login
@@ -90,7 +107,7 @@ if "%choice%"=="2" (
     pause
     goto menu
 )
-if "%choice%"=="3" (
+if "%choice%"=="4" (
     echo.
     echo [*] Demarrage du serveur web local Next.js...
     pushd "%~dp0frontend"
@@ -105,7 +122,7 @@ if "%choice%"=="0" (
 )
 
 echo.
-echo [!] Choix "%choice%" non reconnu. Veuillez choisir 0, 1, 2 ou 3.
+echo [!] Choix "%choice%" non reconnu. Veuillez choisir 0, 1, 2, 3 ou 4.
 echo.
 pause
 goto menu

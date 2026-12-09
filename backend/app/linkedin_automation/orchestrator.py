@@ -863,10 +863,10 @@ class LinkedInEasyApplyOrchestrator:
             job["custom_application_answers"] = cv_data.get("custom_application_answers") or {}
             job["priority_score"] = cv_data.get("priority_score", 7)
 
-            # Extraction des coordonnées recruteur + message d'approche UNIQUEMENT si contact trouvé ET priorité >= 8
+            # Extraction des coordonnées recruteur + message d'approche dès qu'un contact réel est trouvé (sans seuil de score)
             recruiter_contact = self.browser_agent.extract_recruiter_contact(desc)
             outreach_message = ""
-            if recruiter_contact and job["priority_score"] >= 8:
+            if recruiter_contact:
                 outreach_message = self.gemini_agent.generate_short_outreach(
                     company=company,
                     job_title=title,
@@ -874,7 +874,7 @@ class LinkedInEasyApplyOrchestrator:
                     job_description=desc,
                     language=offer_lang,
                 )
-                print(f"   👤 [Contact Recruteur Détecté] {recruiter_contact} -> Message d'approche court préparé pour Discord !")
+                print(f"   👤 [Contact Recruteur Détecté] {recruiter_contact} -> Message d'approche motivé préparé pour Discord !")
 
             # 5. Compilation du CV PDF 1-page sur-mesure + génération de la lettre de motivation (UNIQUEMENT après Stage 1 PASS)
             import re
