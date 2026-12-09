@@ -754,6 +754,7 @@ class LinkedInBrowserAgent:
             filter_parts.append("Semaine passée (f_TPR=r604800)")
         filter_label = " | ".join(filter_parts)
 
+        self.last_raw_cards_count = 0
         print(f"\n🔍 [Sourcing] Navigation vers les offres LinkedIn ({filter_label}) : {keywords} ({location})")
         if not self._safe_goto(search_url, timeout_ms=40000):
             return jobs_queue
@@ -778,6 +779,7 @@ class LinkedInBrowserAgent:
                 break
 
         print(f"📋 [Sourcing] {len(found_cards)} carte(s) d'emploi identifiée(s) sur la page.")
+        self.last_raw_cards_count = len(found_cards)
 
         seen_ids = set()
         import re

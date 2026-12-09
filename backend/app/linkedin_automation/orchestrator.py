@@ -474,7 +474,7 @@ class LinkedInEasyApplyOrchestrator:
                     p_num = track["prio"]
                     p_name = track["domain"]
                     p_kw = track["kw"]
-                    offsets = [0, 25] if self.exhaustive else [0]
+                    offsets = [0, 25, 50, 75] if self.exhaustive else [0]
                     track_added = 0
                     for offset in offsets:
                         if len(queue) >= target_queue_size:
@@ -502,8 +502,10 @@ class LinkedInEasyApplyOrchestrator:
                                 queue.append(j)
                                 page_added += 1
                                 track_added += 1
-                        # Inutile de charger la page 2 si la page 1 a renvoyé peu de nouvelles offres
-                        if offset == 0 and page_added < 6:
+                        # Arrêt basé sur le nombre BRUT de cartes LinkedIn (pas les doublons) :
+                        # même si Page 1 était pleine de doublons déjà dans Supabase, on continue sur Pages 2-4 !
+                        raw_cards = getattr(self.browser_agent, "last_raw_cards_count", 0)
+                        if raw_cards < 15:
                             break
                     print(f"   ✨ +{track_added} offre(s) retenue(s) pour {p_name} (Total file : {len(queue)}/{target_queue_size})")
         else:
