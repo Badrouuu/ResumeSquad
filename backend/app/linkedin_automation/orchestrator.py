@@ -97,6 +97,8 @@ class LinkedInEasyApplyOrchestrator:
         self.output_dir = base_dir / "output"
         self.screenshots_dir = self.output_dir / "screenshots"
         self.history_file = self.data_dir / "linkedin_applications_history.json"
+        self.checkpoint_file = self.data_dir / "pending_queue_checkpoint.json"
+        self.skipped_cache_file = self.data_dir / "skipped_jobs_cache.json"
         self.public_data_file = self.root_dir / "frontend" / "public" / "data" / "applications_history.json"
 
         self.data_dir.mkdir(parents=True, exist_ok=True)
@@ -132,6 +134,85 @@ class LinkedInEasyApplyOrchestrator:
         """Enregistre l'historique sur le disque."""
         with open(self.history_file, "w", encoding="utf-8") as f:
             json.dump(history, f, indent=2, ensure_ascii=False)
+
+    def _save_queue_checkpoint(self, remaining_queue: List[Dict[str, Any]]):
+        """Sauvegarde atomiquement la file d'offres restantes pour reprise instantanée après arrêt."""
+        try:
+            if not remaining_queue:
+                if self.checkpoint_file.exists():
+                    self.checkpoint_file.unlink(missing_ok=True)
+                return
+            payload = {
+                "saved_at": datetime.now().isoformat(),
+                "location": self.location,
+                "time_filter": self.time_filter,
+                "remaining_count": len(remaining_queue),
+                "queue": remaining_queue,
+            }
+            tmp_file = self.checkpoint_file.with_suffix(".tmp")
+            with open(tmp_file, "w", encoding="utf-8") as f:
+                json.dump(payload, f, indent=2, ensure_ascii=False)
+            os.replace(tmp_file, self.checkpoint_file)
+        except Exception as e:
+            print(f"   ⚠️ [Checkpoint] Erreur sauvegarde : {e}")
+
+    def _load_queue_checkpoint(self, applied_identifiers: set, max_age_hours: float = 24.0) -> List[Dict[str, Any]]:
+        """Recharge une file sauvegardée (< 24h) en retirant tout doublon déjà traité ou dans Supabase."""
+        if not self.checkpoint_file.exists():
+            return []
+        try:
+            with open(self.checkpoint_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            saved_at_str = data.get("saved_at")
+            if saved_at_str:
+                age_hours = (datetime.now() - datetime.fromisoformat(saved_at_str)).total_seconds() / 3600.0
+                if age_hours > max_age_hours:
+                    self.checkpoint_file.unlink(missing_ok=True)
+                    return []
+            raw_q = data.get("queue") or []
+            cleaned = []
+            seen_ids = set()
+            for j in raw_q:
+                jid = str(j.get("id") or "")
+                jurl = (j.get("url") or "").strip().rstrip("/")
+                ck = f"{(j.get('company') or '').lower().strip()}::{(j.get('title') or '').lower().strip()}"
+                if not jid or jid in seen_ids or jid in applied_identifiers or (jurl and jurl in applied_identifiers) or ck in applied_identifiers:
+                    continue
+                seen_ids.add(jid)
+                cleaned.append(j)
+            if not cleaned:
+                self.checkpoint_file.unlink(missing_ok=True)
+            return cleaned
+        except Exception:
+            return []
+
+    def _record_skipped_job(self, job_id: str, job_url: str = ""):
+        """Persiste les offres déjà évaluées/rejetées pour ne jamais les retraiter au redémarrage."""
+        if not job_id:
+            return
+        try:
+            existing: List[str] = []
+            if self.skipped_cache_file.exists():
+                with open(self.skipped_cache_file, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    if isinstance(loaded, list):
+                        existing = loaded
+            existing_set = set(existing)
+            changed = False
+            for token in (str(job_id), (job_url or "").strip().rstrip("/")):
+                if token and token not in existing_set:
+                    existing.append(token)
+                    existing_set.add(token)
+                    changed = True
+            if changed:
+                # Garde les 5000 derniers identifiants rejetés
+                trimmed = existing[-5000:]
+                tmp_file = self.skipped_cache_file.with_suffix(".tmp")
+                with open(tmp_file, "w", encoding="utf-8") as f:
+                    json.dump(trimmed, f, ensure_ascii=False)
+                os.replace(tmp_file, self.skipped_cache_file)
+        except Exception:
+            pass
 
     def get_all_applied_identifiers(self) -> set:
         """
@@ -208,6 +289,17 @@ class LinkedInEasyApplyOrchestrator:
                 tit = (item.get("title") or "").lower().strip()
                 if comp and tit:
                     applied.add(f"{comp}::{tit}")
+
+        # 5. Cache persistant des offres déjà rejetées/filtrées (évite de gaspiller des tokens après redémarrage)
+        if self.skipped_cache_file.exists():
+            try:
+                with open(self.skipped_cache_file, "r", encoding="utf-8") as f:
+                    skipped_ids = json.load(f)
+                    if isinstance(skipped_ids, list):
+                        for sid in skipped_ids:
+                            applied.add(str(sid))
+            except Exception:
+                pass
 
         return applied
 
@@ -446,114 +538,138 @@ class LinkedInEasyApplyOrchestrator:
                     self.browser_agent.close()
                     return 0
 
-        # Scraping de la file d'attente :
-        # En mode --exhaustive, on fait 2 passes complètes (1. Easy Apply f_AL=true, 2. Tous portails) + pagination pages 1-2
-        target_queue_size = 500 if self.exhaustive else max(80, self.max_applications * 3)
-        per_track_cap = 25 if self.exhaustive else max(8, (target_queue_size // len(DOMAIN_PRIORITIES)) + 3)
-        queue = []
-        seen_job_ids = set()
+        # Reprise automatique sur checkpoint si le terminal a été fermé en plein milieu d'une file (< 24h)
+        resumed_queue = self._load_queue_checkpoint(applied_identifiers)
+        if resumed_queue:
+            print(f"\n♻️ [Reprise Checkpoint] {len(resumed_queue)} offre(s) restante(s) restaurée(s) depuis la sauvegarde précédente !")
+            print("   ⚡ Reprise immédiate à l'offre exacte sans rescanner LinkedIn ni créer de doublons.")
+            queue = resumed_queue
+            seen_job_ids = {str(j.get("id")) for j in queue if j.get("id")}
+        else:
+            # Scraping de la file d'attente :
+            # En mode --exhaustive, on fait 2 passes complètes (1. Easy Apply f_AL=true, 2. Tous portails) + pagination pages 1-4
+            target_queue_size = 500 if self.exhaustive else max(80, self.max_applications * 3)
+            per_track_cap = 25 if self.exhaustive else max(8, (target_queue_size // len(DOMAIN_PRIORITIES)) + 3)
+            queue = []
+            seen_job_ids = set()
 
-        is_multi_track = (
-            self.keywords.lower() in ("all", "multi", "priority", "europe", "ue", "auto")
-            or "europe" in self.location.lower()
-            or "union" in self.location.lower()
-        )
-
-        if is_multi_track:
-            passes = (
-                [("Easy Apply", True), ("Portails Externes + Tous", False)]
-                if self.exhaustive
-                else [("Scan Standard", not self.all_jobs)]
+            is_multi_track = (
+                self.keywords.lower() in ("all", "multi", "priority", "europe", "ue", "auto")
+                or "europe" in self.location.lower()
+                or "union" in self.location.lower()
             )
-            print(f"\n🚀 [Multi-Pistes Ingénieur Informatique Europe] Scan sur {len(DOMAIN_PRIORITIES)} pistes ({len(passes)} passe(s), fenêtre: {self.time_filter})...")
-            for pass_label, pass_easy_only in passes:
-                print(f"\n═══════════ PASSE : {pass_label} ({self.location} | {self.time_filter}) ═══════════")
-                for track in DOMAIN_PRIORITIES:
-                    if len(queue) >= target_queue_size:
-                        break
-                    p_num = track["prio"]
-                    p_name = track["domain"]
-                    p_kw = track["kw"]
-                    offsets = [0, 25, 50, 75] if self.exhaustive else [0]
-                    track_added = 0
-                    for offset in offsets:
+
+            if is_multi_track:
+                passes = (
+                    [("Easy Apply", True), ("Portails Externes + Tous", False)]
+                    if self.exhaustive
+                    else [("Scan Standard", not self.all_jobs)]
+                )
+                print(f"\n🚀 [Multi-Pistes Ingénieur Informatique Europe] Scan sur {len(DOMAIN_PRIORITIES)} pistes ({len(passes)} passe(s), fenêtre: {self.time_filter})...")
+                for pass_label, pass_easy_only in passes:
+                    print(f"\n═══════════ PASSE : {pass_label} ({self.location} | {self.time_filter}) ═══════════")
+                    for track in DOMAIN_PRIORITIES:
                         if len(queue) >= target_queue_size:
                             break
-                        page_lbl = f" [Page {(offset // 25) + 1}]" if self.exhaustive else ""
-                        print(f"\n🔎 [Piste {p_num}/{len(DOMAIN_PRIORITIES)} : {p_name}]{page_lbl} Sourcing : {p_kw} ({self.location})...")
-                        track_limit = min(per_track_cap, target_queue_size - len(queue))
-                        sub_queue = self.browser_agent.search_easy_apply_jobs(
-                            keywords=p_kw,
-                            location=self.location,
-                            max_jobs=track_limit,
-                            applied_ids=applied_identifiers.union(seen_job_ids),
-                            easy_apply_only=pass_easy_only,
-                            exclude_france=self.exclude_france,
-                            under_10_applicants=False,
-                            max_applicants_threshold=100,
-                            time_filter=self.time_filter,
-                            start_offset=offset,
-                        )
-                        page_added = 0
-                        for j in sub_queue:
-                            if j["id"] not in seen_job_ids:
-                                seen_job_ids.add(j["id"])
-                                j["domain_priority"] = f"P{p_num} - {p_name}"
-                                queue.append(j)
-                                page_added += 1
-                                track_added += 1
-                        # Arrêt basé sur le nombre BRUT de cartes LinkedIn (pas les doublons) :
-                        # même si Page 1 était pleine de doublons déjà dans Supabase, on continue sur Pages 2-4 !
-                        raw_cards = getattr(self.browser_agent, "last_raw_cards_count", 0)
-                        if raw_cards < 15:
-                            break
-                    print(f"   ✨ +{track_added} offre(s) retenue(s) pour {p_name} (Total file : {len(queue)}/{target_queue_size})")
-        else:
-            queue = self.browser_agent.search_easy_apply_jobs(
-                keywords=self.keywords,
-                location=self.location,
-                max_jobs=target_queue_size,
-                applied_ids=applied_identifiers,
-                easy_apply_only=not self.all_jobs,
-                exclude_france=self.exclude_france,
-                under_10_applicants=self.under_10_applicants,
-                max_applicants_threshold=self.max_applicants,
-                time_filter=self.time_filter,
-            )
-
-        if not queue and self.time_filter == "24h":
-            print("\n🔄 [Élargissement Intelligent] Aucune offre < 24h disponible. Élargissement sur les 7 derniers jours (P1 à P4 IA/ML/Vision)...")
-            for track in DOMAIN_PRIORITIES[:4]:
-                if len(queue) >= target_queue_size:
-                    break
-                sub_queue = self.browser_agent.search_easy_apply_jobs(
-                    keywords=track["kw"],
+                        p_num = track["prio"]
+                        p_name = track["domain"]
+                        p_kw = track["kw"]
+                        offsets = [0, 25, 50, 75] if self.exhaustive else [0]
+                        track_added = 0
+                        for offset in offsets:
+                            if len(queue) >= target_queue_size:
+                                break
+                            page_lbl = f" [Page {(offset // 25) + 1}]" if self.exhaustive else ""
+                            print(f"\n🔎 [Piste {p_num}/{len(DOMAIN_PRIORITIES)} : {p_name}]{page_lbl} Sourcing : {p_kw} ({self.location})...")
+                            track_limit = min(per_track_cap, target_queue_size - len(queue))
+                            sub_queue = self.browser_agent.search_easy_apply_jobs(
+                                keywords=p_kw,
+                                location=self.location,
+                                max_jobs=track_limit,
+                                applied_ids=applied_identifiers.union(seen_job_ids),
+                                easy_apply_only=pass_easy_only,
+                                exclude_france=self.exclude_france,
+                                under_10_applicants=False,
+                                max_applicants_threshold=100,
+                                time_filter=self.time_filter,
+                                start_offset=offset,
+                            )
+                            page_added = 0
+                            for j in sub_queue:
+                                if j["id"] not in seen_job_ids:
+                                    seen_job_ids.add(j["id"])
+                                    j["domain_priority"] = f"P{p_num} - {p_name}"
+                                    queue.append(j)
+                                    page_added += 1
+                                    track_added += 1
+                            # Arrêt basé sur le nombre BRUT de cartes LinkedIn (pas les doublons) :
+                            # même si Page 1 était pleine de doublons déjà dans Supabase, on continue sur Pages 2-4 !
+                            raw_cards = getattr(self.browser_agent, "last_raw_cards_count", 0)
+                            if raw_cards < 15:
+                                break
+                        if queue:
+                            self._save_queue_checkpoint(queue)
+                        print(f"   ✨ +{track_added} offre(s) retenue(s) pour {p_name} (Total file : {len(queue)}/{target_queue_size})")
+            else:
+                queue = self.browser_agent.search_easy_apply_jobs(
+                    keywords=self.keywords,
                     location=self.location,
-                    max_jobs=target_queue_size - len(queue),
-                    applied_ids=applied_identifiers.union(seen_job_ids),
+                    max_jobs=target_queue_size,
+                    applied_ids=applied_identifiers,
                     easy_apply_only=not self.all_jobs,
                     exclude_france=self.exclude_france,
-                    under_10_applicants=False,
-                    max_applicants_threshold=max(25, self.max_applicants),
-                    time_filter="week",
+                    under_10_applicants=self.under_10_applicants,
+                    max_applicants_threshold=self.max_applicants,
+                    time_filter=self.time_filter,
                 )
-                for j in sub_queue:
-                    if j["id"] not in seen_job_ids:
-                        seen_job_ids.add(j["id"])
-                        j["domain_priority"] = f"P{track['prio']} - {track['domain']}"
-                        queue.append(j)
+
+            if not queue and self.time_filter == "24h":
+                print("\n🔄 [Élargissement Intelligent] Aucune offre < 24h disponible. Élargissement sur les 7 derniers jours (P1 à P4 IA/ML/Vision)...")
+                for track in DOMAIN_PRIORITIES[:4]:
+                    if len(queue) >= target_queue_size:
+                        break
+                    sub_queue = self.browser_agent.search_easy_apply_jobs(
+                        keywords=track["kw"],
+                        location=self.location,
+                        max_jobs=target_queue_size - len(queue),
+                        applied_ids=applied_identifiers.union(seen_job_ids),
+                        easy_apply_only=not self.all_jobs,
+                        exclude_france=self.exclude_france,
+                        under_10_applicants=False,
+                        max_applicants_threshold=max(25, self.max_applicants),
+                        time_filter="week",
+                    )
+                    for j in sub_queue:
+                        if j["id"] not in seen_job_ids:
+                            seen_job_ids.add(j["id"])
+                            j["domain_priority"] = f"P{track['prio']} - {track['domain']}"
+                            queue.append(j)
 
         if not queue:
+            self._save_queue_checkpoint([])
             print("✅ [Worker] Aucune nouvelle offre à traiter pour le moment.")
             self.browser_agent.close()
             return 0
 
+        # Sauvegarde initiale de la file complète avant traitement
+        self._save_queue_checkpoint(queue)
+        print(f"💾 [Checkpoint] File de {len(queue)} offre(s) sauvegardée (reprise automatique en cas de fermeture du terminal).")
+
         processed_count = 0
         seen_companies_session: List[str] = []
+        hit_quota_stop = False
 
         for idx, job in enumerate(queue, start=1):
+            # Mise à jour atomique du checkpoint après l'offre précédente (même si elle a fait 'continue')
+            if idx > 1:
+                prev_job = queue[idx - 2]
+                if prev_job.get("id") in applied_identifiers:
+                    self._record_skipped_job(str(prev_job.get("id")), prev_job.get("url", ""))
+                self._save_queue_checkpoint(queue[idx - 1:])
+
             if processed_count >= self.max_applications:
-                print(f"🏁 Quota de {self.max_applications} candidatures atteint pour ce cycle.")
+                hit_quota_stop = True
+                print(f"🏁 Quota de {self.max_applications} candidatures atteint pour ce cycle (offres restantes conservées dans le checkpoint).")
                 break
 
             job_id = job["id"]
@@ -959,6 +1075,13 @@ class LinkedInEasyApplyOrchestrator:
                     applied_identifiers.add(job_url.strip().rstrip("/"))
                 applied_identifiers.add(comp_key)
                 time.sleep(1.0)
+
+        # Fin normale de la file (si pas interrompu par quota) : nettoyage du checkpoint + cache de la dernière offre
+        if not hit_quota_stop:
+            if queue and queue[-1].get("id") in applied_identifiers:
+                self._record_skipped_job(str(queue[-1].get("id")), queue[-1].get("url", ""))
+            self._save_queue_checkpoint([])
+            print("🧹 [Checkpoint] File entièrement traitée — checkpoint nettoyé pour le prochain scan frais.")
 
         self.browser_agent.close()
         total_tok = self.gemini_agent.total_tokens_consumed
