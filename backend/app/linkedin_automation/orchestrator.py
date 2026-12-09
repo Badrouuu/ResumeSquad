@@ -68,9 +68,11 @@ class LinkedInEasyApplyOrchestrator:
         max_applications_per_cycle: int = 10,
         all_jobs: bool = False,
         exclude_france: bool = True,
-        under_10_applicants: bool = True,
-        max_applicants: int = 10,
-        time_filter: str = "24h",
+        under_10_applicants: bool = False,
+        max_applicants: int = 100,
+        time_filter: str = "week",
+        prepare_only: bool = False,
+        exhaustive: bool = False,
     ):
         self.keywords = keywords
         self.location = location
@@ -84,6 +86,8 @@ class LinkedInEasyApplyOrchestrator:
         self.under_10_applicants = under_10_applicants
         self.max_applicants = max_applicants
         self.time_filter = time_filter
+        self.prepare_only = prepare_only
+        self.exhaustive = exhaustive
 
         # Chemins des données et artefacts
         base_dir = Path(__file__).resolve().parent.parent.parent
@@ -442,9 +446,10 @@ class LinkedInEasyApplyOrchestrator:
                     self.browser_agent.close()
                     return 0
 
-        # Scraping de la file d'attente (Quota équilibré par piste pour couvrir IA + Software + Full Stack + Dev + Mobile + Data)
-        target_queue_size = max(80, self.max_applications * 3)
-        per_track_cap = max(8, (target_queue_size // len(DOMAIN_PRIORITIES)) + 3)
+        # Scraping de la file d'attente :
+        # En mode --exhaustive, on fait 2 passes complètes (1. Easy Apply f_AL=true, 2. Tous portails) + pagination pages 1-2
+        target_queue_size = 500 if self.exhaustive else max(80, self.max_applications * 3)
+        per_track_cap = 25 if self.exhaustive else max(8, (target_queue_size // len(DOMAIN_PRIORITIES)) + 3)
         queue = []
         seen_job_ids = set()
 
@@ -455,34 +460,52 @@ class LinkedInEasyApplyOrchestrator:
         )
 
         if is_multi_track:
-            print(f"\n🚀 [Multi-Pistes Ingénieur Informatique Europe] Scan équilibré sur {len(DOMAIN_PRIORITIES)} pistes (IA, Software, Full Stack, Dev, Cloud, Mobile, Data)...")
-            for track in DOMAIN_PRIORITIES:
-                if len(queue) >= target_queue_size:
-                    break
-                p_num = track["prio"]
-                p_name = track["domain"]
-                p_kw = track["kw"]
-                track_limit = min(per_track_cap, target_queue_size - len(queue))
-                print(f"\n🔎 [Piste {p_num}/{len(DOMAIN_PRIORITIES)} : {p_name}] Sourcing : {p_kw} ({self.location})...")
-                sub_queue = self.browser_agent.search_easy_apply_jobs(
-                    keywords=p_kw,
-                    location=self.location,
-                    max_jobs=track_limit,
-                    applied_ids=applied_identifiers.union(seen_job_ids),
-                    easy_apply_only=not self.all_jobs,
-                    exclude_france=self.exclude_france,
-                    under_10_applicants=False,
-                    max_applicants_threshold=100,
-                    time_filter=self.time_filter,
-                )
-                added_count = 0
-                for j in sub_queue:
-                    if j["id"] not in seen_job_ids:
-                        seen_job_ids.add(j["id"])
-                        j["domain_priority"] = f"P{p_num} - {p_name}"
-                        queue.append(j)
-                        added_count += 1
-                print(f"   ✨ +{added_count} offre(s) retenue(s) pour {p_name} (Total file : {len(queue)}/{target_queue_size})")
+            passes = (
+                [("Easy Apply", True), ("Portails Externes + Tous", False)]
+                if self.exhaustive
+                else [("Scan Standard", not self.all_jobs)]
+            )
+            print(f"\n🚀 [Multi-Pistes Ingénieur Informatique Europe] Scan sur {len(DOMAIN_PRIORITIES)} pistes ({len(passes)} passe(s), fenêtre: {self.time_filter})...")
+            for pass_label, pass_easy_only in passes:
+                print(f"\n═══════════ PASSE : {pass_label} ({self.location} | {self.time_filter}) ═══════════")
+                for track in DOMAIN_PRIORITIES:
+                    if len(queue) >= target_queue_size:
+                        break
+                    p_num = track["prio"]
+                    p_name = track["domain"]
+                    p_kw = track["kw"]
+                    offsets = [0, 25] if self.exhaustive else [0]
+                    track_added = 0
+                    for offset in offsets:
+                        if len(queue) >= target_queue_size:
+                            break
+                        page_lbl = f" [Page {(offset // 25) + 1}]" if self.exhaustive else ""
+                        print(f"\n🔎 [Piste {p_num}/{len(DOMAIN_PRIORITIES)} : {p_name}]{page_lbl} Sourcing : {p_kw} ({self.location})...")
+                        track_limit = min(per_track_cap, target_queue_size - len(queue))
+                        sub_queue = self.browser_agent.search_easy_apply_jobs(
+                            keywords=p_kw,
+                            location=self.location,
+                            max_jobs=track_limit,
+                            applied_ids=applied_identifiers.union(seen_job_ids),
+                            easy_apply_only=pass_easy_only,
+                            exclude_france=self.exclude_france,
+                            under_10_applicants=False,
+                            max_applicants_threshold=100,
+                            time_filter=self.time_filter,
+                            start_offset=offset,
+                        )
+                        page_added = 0
+                        for j in sub_queue:
+                            if j["id"] not in seen_job_ids:
+                                seen_job_ids.add(j["id"])
+                                j["domain_priority"] = f"P{p_num} - {p_name}"
+                                queue.append(j)
+                                page_added += 1
+                                track_added += 1
+                        # Inutile de charger la page 2 si la page 1 a renvoyé peu de nouvelles offres
+                        if offset == 0 and page_added < 6:
+                            break
+                    print(f"   ✨ +{track_added} offre(s) retenue(s) pour {p_name} (Total file : {len(queue)}/{target_queue_size})")
         else:
             queue = self.browser_agent.search_easy_apply_jobs(
                 keywords=self.keywords,
@@ -743,6 +766,46 @@ class LinkedInEasyApplyOrchestrator:
             letter_pdf_path = self.gemini_agent.export_pdf(
                 letter_text, title, company, output_dir=str(self.output_dir), language=offer_lang
             )
+
+            # MODE PRÉPARATION UNIQUEMENT (0 ENVOI AUTO) : CV + Lettre + Contact RH + Supabase + Discord
+            if self.prepare_only:
+                portal_url = job_url
+                if apply_type == "external":
+                    try:
+                        portal_url = self.browser_agent.extract_external_apply_url() or job_url
+                    except Exception:
+                        portal_url = job_url
+
+                prep_label = "Easy Apply LinkedIn" if apply_type == "easy_apply" else "Portail Externe ATS"
+                prep_reason = (
+                    f"Dossier prêt ({prep_label}) — Score {job['priority_score']}/10 | "
+                    f"CV & Lettre PDF dans backend/output/ (0 envoi auto)"
+                )
+                print(f"   📦 [Mode Préparation] Dossier complet prêt pour {company} ({prep_label}) -> Envoi Discord & Supabase (aucun clic auto).")
+
+                self.record_manual_action_application(
+                    job, apply_type, prep_reason, portal_url, screenshot_path=None, cv_name=company_cv_name
+                )
+                self.discord_notifier.notify_manual_action_required(
+                    company=company,
+                    title=title,
+                    location=location,
+                    job_url=job_url,
+                    portal_url=portal_url,
+                    reason=prep_reason,
+                    screenshot_path=None,
+                    cv_name=company_cv_name,
+                    priority_score=job.get("priority_score"),
+                    recruiter_contact=recruiter_contact,
+                    outreach_message=outreach_message,
+                )
+                processed_count += 1
+                applied_identifiers.add(job_id)
+                if job_url:
+                    applied_identifiers.add(job_url.strip().rstrip("/"))
+                applied_identifiers.add(comp_key)
+                time.sleep(1.2)
+                continue
 
             if apply_type == "external":
                 print(f"   🌐 [Site Externe / ATS Détecté] Redirection vers le portail recruteur pour {company}...")

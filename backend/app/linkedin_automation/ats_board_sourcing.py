@@ -218,6 +218,7 @@ def run_ats_boards_cycle(
     headless: bool = False,
     dry_run: bool = False,
     exclude_france: bool = True,
+    prepare_only: bool = False,
 ) -> int:
     """
     Cycle complet Greenhouse + Lever :
@@ -271,11 +272,12 @@ def run_ats_boards_cycle(
     processed = 0
     attempted = 0
     seen_companies: List[str] = []
-    attempted_companies = set()
+    attempted_companies: Dict[str, int] = {}
+    max_per_company = 3 if prepare_only else 1
 
     for job in discovered:
         if attempted >= max_applications:
-            print(f"🏁 Plafond de {max_applications} offre(s) tentée(s) atteint pour ce cycle ATS.")
+            print(f"🏁 Plafond de {max_applications} offre(s) traitée(s) atteint pour ce cycle ATS.")
             break
 
         jid = job["id"]
@@ -287,8 +289,7 @@ def run_ats_boards_cycle(
         comp_low = company.lower().strip()
         comp_key = f"{comp_low}::{title.lower().strip()}"
 
-        # Max 1 candidature tentée par entreprise par cycle (évite de boucler sur 9 offres Databricks)
-        if comp_low in attempted_companies:
+        if attempted_companies.get(comp_low, 0) >= max_per_company:
             continue
 
         if jid in applied_ids or url.rstrip("/") in applied_ids or comp_key in applied_ids:
@@ -325,7 +326,7 @@ def run_ats_boards_cycle(
             continue
 
         seen_companies.append(company)
-        attempted_companies.add(comp_low)
+        attempted_companies[comp_low] = attempted_companies.get(comp_low, 0) + 1
         attempted += 1
         prio = int(cv_data.get("priority_score") or 7)
         slug_comp = re.sub(r"[^a-zA-Z0-9]", "_", company).strip("_")[:32]
@@ -349,6 +350,48 @@ def run_ats_boards_cycle(
         outreach_msg = ""
         if recruiter_contact and prio >= 8:
             outreach_msg = gemini.generate_short_outreach(company, title, "", desc, language=lang)
+
+        if prepare_only:
+            temp_letter.unlink(missing_ok=True)
+            prep_reason = (
+                f"Dossier prêt (ATS {job['ats_provider'].upper()}) — Score {prio}/10 | "
+                f"CV & Lettre PDF dans backend/output/ (0 envoi auto)"
+            )
+            print(f"   📦 [Mode Préparation ATS] Dossier prêt pour {company} -> Envoi Discord & Supabase (aucun clic auto).")
+            entry = {
+                "id": jid,
+                "company": company,
+                "title": title,
+                "location": location,
+                "url": url,
+                "portal_url": url,
+                "status": "a_finaliser_manuellement",
+                "mode": job["ats_provider"],
+                "cv_name": cv_name,
+                "priority_score": prio,
+                "reason": prep_reason,
+                "screenshot": "",
+                "date": datetime.now().isoformat(),
+            }
+            if sb.is_configured():
+                sb.upsert_application(entry)
+            discord.notify_manual_action_required(
+                company=company,
+                title=title,
+                location=location,
+                job_url=url,
+                portal_url=url,
+                reason=prep_reason,
+                screenshot_path=None,
+                cv_name=cv_name,
+                priority_score=prio,
+                recruiter_contact=recruiter_contact,
+                outreach_message=outreach_msg,
+            )
+            processed += 1
+            applied_ids.add(jid)
+            applied_ids.add(comp_key)
+            continue
 
         cmd = [
             sys.executable,

@@ -25,6 +25,7 @@ def main():
     parser.add_argument("--max-apps", type=int, default=15, help="Nombre max de candidatures par cycle")
     parser.add_argument("--headless", action="store_true", help="Mode silencieux sans fenêtre")
     parser.add_argument("--dry-run", action="store_true", help="Simulation sans envoi réel")
+    parser.add_argument("--prepare-only", action="store_true", help="Mode préparation uniquement (0 envoi auto)")
     parser.add_argument("--allow-france", dest="exclude_france", action="store_false", default=True)
     args = parser.parse_args()
 
@@ -33,6 +34,7 @@ def main():
         headless=args.headless,
         dry_run=args.dry_run,
         exclude_france=args.exclude_france,
+        prepare_only=args.prepare_only,
     )
 
 

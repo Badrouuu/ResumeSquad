@@ -164,9 +164,19 @@ def main():
     parser.add_argument(
         "--time-filter",
         type=str,
-        default="24h",
+        default="week",
         choices=["24h", "week", "all"],
-        help="Filtre temporel des offres : '24h' (f_TPR=r86400, défaut), 'week' (f_TPR=r604800), ou 'all'",
+        help="Filtre temporel des offres : '24h' (f_TPR=r86400), 'week' (f_TPR=r604800, défaut), ou 'all'",
+    )
+    parser.add_argument(
+        "--prepare-only",
+        action="store_true",
+        help="Mode préparation uniquement (0 envoi auto) : génère CV + Lettre + Contact RH et alerte Discord/Supabase",
+    )
+    parser.add_argument(
+        "--exhaustive",
+        action="store_true",
+        help="Scan exhaustif en 2 passes (Easy Apply + Portails Externes) avec pagination pages 1-2",
     )
 
     args = parser.parse_args()
@@ -190,6 +200,8 @@ def main():
         under_10_applicants=args.under_10_applicants,
         max_applicants=args.max_applicants,
         time_filter=args.time_filter,
+        prepare_only=args.prepare_only,
+        exhaustive=args.exhaustive,
     )
 
     if args.login:

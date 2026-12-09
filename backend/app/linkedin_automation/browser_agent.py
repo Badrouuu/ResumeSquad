@@ -677,6 +677,7 @@ class LinkedInBrowserAgent:
         under_10_applicants: bool = False,
         max_applicants_threshold: int = 100,
         time_filter: str = "24h",
+        start_offset: int = 0,
     ) -> List[Dict[str, Any]]:
         """
         Navigue sur LinkedIn Jobs avec filtres optionnels 'Candidature simplifiée' (f_AL=true),
@@ -732,9 +733,10 @@ class LinkedInBrowserAgent:
         geo_id = GEO_IDS.get(loc_key)
         geo_param = f"&geoId={geo_id}" if geo_id else ""
 
+        start_param = f"&start={start_offset}" if start_offset > 0 else ""
         search_url = (
             f"https://www.linkedin.com/jobs/search/?keywords={encoded_kw}"
-            f"&location={encoded_loc}{geo_param}{al_param}{ea_param}{tpr_param}&sortBy=DD"
+            f"&location={encoded_loc}{geo_param}{al_param}{ea_param}{tpr_param}&sortBy=DD{start_param}"
         )
 
         filter_parts = []
