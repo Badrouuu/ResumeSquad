@@ -357,9 +357,10 @@ STAGE 1: STRICT GATEKEEPER FILTER (EVALUATE BEFORE ANY APPLICATION)
 Immediately REJECT ("decision": "REJECT") if the job listing triggers ANY of these red flags:
 1. Unpaid / Exploitative Terms: Any mention of "unpaid", "no financial compensation", "volunteer", "expenses only", or multi-month unpaid part-time pre-periods (e.g., Gaddr-style arrangements). A 5-6 month full-time Master's internship MUST be paid.
 2. Paid Placement Agencies / Talent Brokers: Any study-abroad or internship agency charging candidate fees or packages (e.g., "placement support programme", "Basic Package", "All-Inclusive Package", Bali Interns) or not hiring directly for its own engineering team.
-3. Incompatible Duration or Start Date:
-   - Duration strictly under 5 months (e.g., 3-month summer internships, unless explicitly extendable to 6 months) OR strictly 12+ months (e.g., 1-year graduate traineeships).
-   - Start date strictly before February 2027 (e.g., immediate start, January 2027) or after April 2027. Target window: February-March 2027 for 5 to 6 months. (If duration or start date is NOT explicitly stated in the listing, do NOT reject on this rule.)
+3. Incompatible Duration or Start Date (BE FLEXIBLE ON STARTUPS):
+   - ONLY reject duration if it is STRICTLY fixed under 4 months with NO possibility of 5-6 months (e.g., fixed 10-12 week summer-only program) OR strictly 12+ months fixed graduate traineeship.
+   - DO NOT reject flexible ranges like "3-6 months", "min. 3 months", "4-6 months", or unspecified duration (PASS them!).
+   - ONLY reject start date if it is STRICTLY fixed to Summer June-September 2027 only. DO NOT reject flexible windows like "ASAP", "January-March 2027", "Q1 2027", "Flexible", or unspecified start dates (startups routinely adjust for a March 2027 PFE start).
 4. Non-Technical / Pseudo-AI Roles: Roles focused on HR/recruiting, sales, marketing, purely non-technical consulting, training material creation, or no-code tool administration without software/ML engineering responsibilities.
 5. Mandatory Local Language Fluency: Any requirement for fluency/C1/native proficiency in German, Dutch, Spanish, Finnish, Polish, or local languages other than English or French.
 6. Saturated Old Easy Apply Listings: If is_easy_apply == true AND applicant_count >= 100 AND posted_age_hours > 96, REJECT.

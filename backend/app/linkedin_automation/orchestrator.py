@@ -36,19 +36,20 @@ from .supabase_sync import SupabaseSync
 # Ordre strict de priorité des domaines d'opportunités (Demandé par l'utilisateur) :
 # 1. IA -> 2. Agentic -> 3. Computer Vision -> 4. ML -> 5. Cloud -> 6. Software Eng -> 7. Full Stack / Backend -> 8. Data
 # Requêtes booléennes STRICTEMENT parenthésées : (...domaine...) AND ("Intern" OR "Internship" OR "Stage")
-# Empêche LinkedIn de renvoyer des CDI / postes Senior à cause de la priorité d'opérateur OR vs AND !
+# f_e=False partout : ~35% des recruteurs oublient le tag LinkedIn 'Stage (f_E=1)' alors que le titre dit bien 'Intern'.
+# Notre filtre 0-token is_internship_or_thesis() écarte déjà 100% des CDI / Senior sans rien perdre.
 DOMAIN_PRIORITIES = [
-    {"prio": 1, "domain": "IA / Intelligence Artificielle (Stage)", "kw": '("Artificial Intelligence" OR "AI Engineer") AND ("Intern" OR "Internship")', "f_e": True},
-    {"prio": 2, "domain": "Agentic AI / LLM / RAG (Stage)", "kw": '("LLM" OR "Agentic" OR "Generative AI" OR "NLP") AND ("Intern" OR "Internship")', "f_e": True},
-    {"prio": 3, "domain": "Software Engineering (Stage)", "kw": '("Software Engineer" OR "Software Developer") AND ("Intern" OR "Internship")', "f_e": True},
-    {"prio": 4, "domain": "Full Stack / Backend / Frontend (Stage)", "kw": '("Full Stack" OR "Full-Stack" OR "Backend" OR "Frontend") AND ("Intern" OR "Internship")', "f_e": True},
-    {"prio": 5, "domain": "Machine Learning & Deep Learning (Stage)", "kw": '("Machine Learning" OR "Deep Learning") AND ("Intern" OR "Internship")', "f_e": True},
-    {"prio": 6, "domain": "Computer Vision (Stage)", "kw": '("Computer Vision" OR "Image Processing") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 1, "domain": "IA / Intelligence Artificielle (Stage)", "kw": '("Artificial Intelligence" OR "AI Engineer") AND ("Intern" OR "Internship")', "f_e": False},
+    {"prio": 2, "domain": "Agentic AI / LLM / RAG (Stage)", "kw": '("LLM" OR "Agentic" OR "Generative AI" OR "NLP") AND ("Intern" OR "Internship")', "f_e": False},
+    {"prio": 3, "domain": "Software Engineering (Stage)", "kw": '("Software Engineer" OR "Software Developer") AND ("Intern" OR "Internship")', "f_e": False},
+    {"prio": 4, "domain": "Full Stack / Backend / Frontend (Stage)", "kw": '("Full Stack" OR "Full-Stack" OR "Backend" OR "Frontend") AND ("Intern" OR "Internship")', "f_e": False},
+    {"prio": 5, "domain": "Machine Learning & Deep Learning (Stage)", "kw": '("Machine Learning" OR "Deep Learning") AND ("Intern" OR "Internship")', "f_e": False},
+    {"prio": 6, "domain": "Computer Vision (Stage)", "kw": '("Computer Vision" OR "Image Processing") AND ("Intern" OR "Internship")', "f_e": False},
     {"prio": 7, "domain": "Master Thesis / MSc Thesis CS & AI", "kw": '("Master Thesis" OR "MSc Thesis") AND ("AI" OR "Machine Learning" OR "Software" OR "Data")', "f_e": False},
-    {"prio": 8, "domain": "Stage Développeur / Ingénieur Informatique / IA (FR)", "kw": '("Stage" OR "Stagiaire" OR "PFE") AND ("Développeur" OR "Full Stack" OR "Intelligence Artificielle" OR "Informatique")', "f_e": True},
-    {"prio": 9, "domain": "Cloud & DevOps & MLOps (Stage)", "kw": '("Cloud" OR "DevOps" OR "MLOps") AND ("Intern" OR "Internship")', "f_e": True},
-    {"prio": 10, "domain": "Mobile / Flutter / Embedded / CS (Stage)", "kw": '("Computer Science" OR "Mobile" OR "Flutter" OR "Embedded") AND ("Intern" OR "Internship")', "f_e": True},
-    {"prio": 11, "domain": "Data Science & Data Engineering (Stage)", "kw": '("Data Science" OR "Data Engineer") AND ("Intern" OR "Internship")', "f_e": True},
+    {"prio": 8, "domain": "Stage Développeur / Ingénieur Informatique / IA (FR)", "kw": '("Stage" OR "Stagiaire" OR "PFE") AND ("Développeur" OR "Full Stack" OR "Intelligence Artificielle" OR "Informatique")', "f_e": False},
+    {"prio": 9, "domain": "Cloud & DevOps & MLOps (Stage)", "kw": '("Cloud" OR "DevOps" OR "MLOps") AND ("Intern" OR "Internship")', "f_e": False},
+    {"prio": 10, "domain": "Mobile / Flutter / Embedded / CS (Stage)", "kw": '("Computer Science" OR "Mobile" OR "Flutter" OR "Embedded") AND ("Intern" OR "Internship")', "f_e": False},
+    {"prio": 11, "domain": "Data Science & Data Engineering (Stage)", "kw": '("Data Science" OR "Data Engineer") AND ("Intern" OR "Internship")', "f_e": False},
     {"prio": 12, "domain": "Graduation Internship CS / Dev / AI", "kw": '"Graduation Internship" AND ("Software" OR "AI" OR "Data" OR "Machine Learning")', "f_e": False},
 ]
 
@@ -565,10 +566,12 @@ class LinkedInEasyApplyOrchestrator:
             )
 
             if is_multi_track:
+                # Une seule passe unifiée "Tous Portails" (inclut déjà Easy Apply + Portails Externes)
+                # Plus rapide (2x) et évite les faux '0' de la passe Easy Apply seule.
                 passes = (
-                    [("Easy Apply", True), ("Portails Externes + Tous", False)]
-                    if self.exhaustive
-                    else [("Scan Standard", not self.all_jobs)]
+                    [("Tous Portails (Easy Apply + Externes)", False)]
+                    if (self.all_jobs or self.prepare_only or self.exhaustive)
+                    else [("Easy Apply", True)]
                 )
                 print(f"\n🚀 [Multi-Pistes Ingénieur Informatique Europe] Scan sur {len(DOMAIN_PRIORITIES)} pistes ({len(passes)} passe(s), fenêtre: {self.time_filter})...")
                 for pass_label, pass_easy_only in passes:
@@ -608,10 +611,9 @@ class LinkedInEasyApplyOrchestrator:
                                     queue.append(j)
                                     page_added += 1
                                     track_added += 1
-                            # Arrêt basé sur le nombre BRUT de cartes LinkedIn (pas les doublons) :
-                            # même si Page 1 était pleine de doublons déjà dans Supabase, on continue sur Pages 2-4 !
+                            # Arrêt basé sur le nombre réel d'offres UNIQUES chargées sur la page (après scroll panneau gauche)
                             raw_cards = getattr(self.browser_agent, "last_raw_cards_count", 0)
-                            if raw_cards < 15:
+                            if raw_cards < 10:
                                 break
                         if queue:
                             self._save_queue_checkpoint(queue)
@@ -715,18 +717,24 @@ class LinkedInEasyApplyOrchestrator:
                 print("   ⚠️ Impossible d'extraire la description du poste. Poursuite...")
                 continue
 
-            # 1b. Double vérification EILCO Mobilité Internationale sur la description
+            # 1b. Double vérification EILCO uniquement si la localisation LinkedIn est vague ('Europe', 'EMEA', 'Remote')
+            # Évite de rejeter un poste à Berlin / Zurich / Amsterdam dont la section "About Us" mentionne "France" ou "Paris" !
             if self.exclude_france:
                 import re
-                desc_lower = desc[:600].lower()
-                fr_terms = [
-                    "france", "paris", "lyon", "toulouse", "bordeaux", "nantes", "lille",
-                    "marseille", "rennes", "strasbourg", "grenoble", "normandie", "normandy",
-                    "caligny", "hauts-de-france", "île-de-france", "ile-de-france"
-                ]
-                if any(re.search(r'\b' + re.escape(t) + r'\b', desc_lower) for t in fr_terms):
-                    if not any(exc in desc_lower for exc in ["outside france", "hors de france", "hors france", "except france"]):
-                        print(f"   🚫 [Filtre EILCO Mobilité Internationale] Mention de localisation en France détectée dans la description ({title} - {company}). Ignorée.")
+                loc_low = (location or "").lower().strip()
+                loc_is_vague = (
+                    not loc_low
+                    or loc_low in ("europe", "emea", "remote", "union européenne", "european union", "ue")
+                    or ("europe" in loc_low and not any(c in loc_low for c in ("germany", "allemagne", "netherlands", "pays-bas", "switzerland", "suisse", "belgium", "belgique", "luxembourg", "spain", "espagne", "sweden", "denmark", "ireland", "austria", "poland", "italy", "uk", "united kingdom", "berlin", "munich", "amsterdam", "zurich", "brussels", "barcelona", "london")))
+                )
+                if loc_is_vague:
+                    desc_head = desc[:500].lower()
+                    explicit_fr_loc = re.search(
+                        r"\b(?:based\s+in|located\s+in|location\s*:|poste\s+bas[ée]\s+[àa]|lieu\s*:|office\s+in)\s*(?:france|paris|lyon|toulouse|lille|marseille|bordeaux|nantes|grenoble|rennes|strasbourg|sophia\s+antipolis|île-de-france|ile-de-france)\b",
+                        desc_head,
+                    )
+                    if explicit_fr_loc and not any(exc in desc_head for exc in ("outside france", "hors de france", "hors france", "except france")):
+                        print(f"   🚫 [Filtre EILCO Mobilité Internationale] Poste explicitement basé en France ({title} - {company}). Ignorée.")
                         applied_identifiers.add(job_id)
                         if job_url:
                             applied_identifiers.add(job_url.strip().rstrip("/"))

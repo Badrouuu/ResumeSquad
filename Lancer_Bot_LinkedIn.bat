@@ -10,7 +10,7 @@ cd /d "%~dp0"
 echo ====================================================================
 echo    ResumeSquad - Stages Europe [Mode Preparation - 0 Envoi Auto]
 echo    Couverture : Toute l'Europe + Suisse [France Exclue - EILCO]
-echo    Sources    : LinkedIn Stages (f_E=1) + Greenhouse/Lever
+echo    Sources    : LinkedIn Stages Europe (Sans f_E=1, Scroll 25/page) + Greenhouse/Lever
 echo    Sortie     : Toutes offres PASS -> CV + Lettre PDF + Contact RH + Discord + Supabase
 echo ====================================================================
 

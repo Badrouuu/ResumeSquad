@@ -55,14 +55,16 @@ def is_france_location(loc_str: str) -> bool:
         "germany", "allemagne", "netherlands", "pays-bas", "holland", "sweden", "suède",
         "denmark", "danemark", "ireland", "irlande", "austria", "autriche", "norway", "norvège",
         "finland", "finlande", "poland", "pologne", "spain", "espagne", "italy", "italie",
+        "united kingdom", "london", "portugal", "lisbon", "czech", "prague", "estonia", "tallinn",
     ]
     if any(k in s for k in eu_allowed):
         return False
 
     france_indicators = [
         "france", "paris", "poissy", "lyon", "toulouse", "bordeaux", "nantes",
-        "lille", "marseille", "rennes", "strasbourg", "montpellier", "nice",
-        "grenoble", "sophia", "brest", "rouen", "reims", "clermont",
+        "lille", "marseille", "rennes", "strasbourg", "montpellier",
+        "nice, france", "nice (france)", "nice, provence", "nice, alpes-maritimes",
+        "grenoble", "sophia antipolis", "brest", "rouen", "reims", "clermont-ferrand",
         "île-de-france", "ile-de-france", "hauts-de-france", "auvergne", "rhône-alpes",
         "occitanie", "nouvelle-aquitaine", "grand est", "pays de la loire", "bretagne",
         "normandie", "normandy", "bourgogne", "centre-val de loire", "corse", "calais", "dunkerque",
@@ -84,24 +86,8 @@ def detect_offer_language(title: str = "", desc: str = "") -> str:
     title_l = (title or "").lower()
     combined = f"{title} {desc[:2000]}".lower()
 
-    # 1. Signaux explicites immédiats dans le titre (100% déterministes)
-    if re.search(r"\b(tirocinio|stage curriculare|ricerca|sviluppatore)\b", title_l):
-        return "it"
-    if re.search(r"\b(prácticas|practicas|beca|becario)\b", title_l):
-        return "es"
-    if re.search(r"\b(praktikum|praktikant|werkstudent|abschlussarbeit|duales|ausbildung|fachinformatiker)\b", title_l):
-        return "de"
-    if re.search(r"\b(meeloopstage|afstudeerstage|stagiair|hbo stage)\b", title_l):
-        return "nl"
-    if re.search(r"\b(studentermedhjælper|sommerjob|praktikplads)\b", title_l):
-        return "da"
-    if re.search(r"\b(sommerprosjekt|sommerjobb)\b", title_l):
-        return "no"
-    if re.search(r"\b(diplomové|bakalářské|stáže|praxe)\b", title_l):
-        return "cs"
-    if re.search(r"\b(praktyki|staż|staz)\b", title_l):
-        return "pl"
-
+    # 1. Calcul des scores sur le texte complet AVANT tout raccourci sur le titre
+    # (évite de rejeter une offre 100% EN dont le titre contient 'Praktikum / Intern' ou 'Werkstudent')
     def count_words(words):
         return sum(1 for w in words if re.search(r'\b' + re.escape(w) + r'\b', combined))
 
@@ -120,16 +106,36 @@ def detect_offer_language(title: str = "", desc: str = "") -> str:
         "en": count_words(["the", "and", "with", "for", "internship", "intern", "responsibilities", "qualifications", "requirements", "skills", "experience", "about the role", "what you'll do"]),
     }
 
-    # Détection rapide sur titres explicitement non-EN/non-FR (ex: Afstudeeropdracht, Ingeniería)
-    t_low = (title or "").lower()
-    if any(w in t_low for w in ("afstudeeropdracht", "afstudeerstage", "meeloopstage", "stageplaats")):
-        return "nl"
-    if any(w in t_low for w in ("ingeniería", "prácticas", "practicas", "becario")):
-        return "es"
-
-    # Si une langue non-FR/non-EN obtient un score clair (>= 3) devant EN et FR
     en_score = scores["en"]
     fr_score = scores["fr"]
+    has_rich_desc = len((desc or "").strip()) >= 120
+
+    # Si la description existe et est clairement rédigée en anglais (ou français), ne pas rejeter à cause d'un mot-clé bilingue dans le titre
+    max_other = max(scores[l] for l in ("de", "nl", "it", "es", "fi", "da", "no", "sv", "pl", "cs"))
+    if has_rich_desc and en_score >= 4 and max_other <= 2:
+        return "en"
+    if has_rich_desc and fr_score >= 4 and max_other <= 2:
+        return "fr"
+
+    # 2. Signaux explicites dans le titre (uniquement si la description n'est pas clairement EN/FR)
+    if re.search(r"\b(tirocinio|stage curriculare|ricerca|sviluppatore)\b", title_l):
+        return "it"
+    if re.search(r"\b(prácticas|practicas|beca|becario)\b", title_l):
+        return "es"
+    if re.search(r"\b(praktikum|praktikant|werkstudent|abschlussarbeit|duales|ausbildung|fachinformatiker)\b", title_l):
+        return "de"
+    if re.search(r"\b(meeloopstage|afstudeerstage|afstudeeropdracht|stagiair|hbo stage|stageplaats)\b", title_l):
+        return "nl"
+    if re.search(r"\b(studentermedhjælper|sommerjob|praktikplads)\b", title_l):
+        return "da"
+    if re.search(r"\b(sommerprosjekt|sommerjobb)\b", title_l):
+        return "no"
+    if re.search(r"\b(diplomové|bakalářské|stáže|praxe)\b", title_l):
+        return "cs"
+    if re.search(r"\b(praktyki|staż|staz)\b", title_l):
+        return "pl"
+
+    # 3. Si une langue non-FR/non-EN obtient un score clair (>= 3) devant EN et FR
     for lang in ("de", "nl", "it", "es", "fi", "da", "no", "sv", "pl", "cs"):
         if scores[lang] >= 3 and scores[lang] >= en_score * 0.6 and scores[lang] >= fr_score:
             return lang
@@ -140,17 +146,63 @@ def detect_offer_language(title: str = "", desc: str = "") -> str:
 
 
 def requires_non_en_fr(text: str = "") -> bool:
-    """Vérifie si l'offre exige une langue non maîtrisée (allemand, néerlandais, espagnol, finnois, polonais...)."""
+    """
+    Vérifie phrase par phrase si l'offre EXIGE réellement une langue non maîtrisée (DE/NL/ES/IT/etc.).
+    Ignore les faux positifs : 'German-speaking markets/clients', 'German is a plus/bonus/optional/not required',
+    ou 'German or English' (alternative autorisant l'anglais).
+    """
     t = (text or "").lower()
-    patterns = [
-        r"\b(?:german|dutch|spanish|finnish|polish|italian|swedish|danish|norwegian)[\s-]+speaking\b",
-        r"\b(?:fluent|native|business\s+fluent|proficient|c1)\s+(?:in\s+)?(?:german|dutch|spanish|finnish|polish|italian|swedish|danish|norwegian)\b",
-        r"\b(?:german|dutch|spanish|finnish|polish|italian|swedish|danish|norwegian)\s+(?:is\s+required|required|mandatory|fluency|proficiency|language\s+skills|c1|native)\b",
-        r"\bsehr gute deutschkenntnisse\b", r"\bfließend deutsch\b", r"\bdeutschkenntnisse erforderlich\b",
-        r"\bnederlands vereist\b", r"\bvloeiend nederlands\b",
-        r"\bitalian language\b", r"\bsuomen\s+kielen\s+taito\b",
+    if not t:
+        return False
+
+    non_en_fr_langs = r"(?:german|dutch|spanish|finnish|polish|italian|swedish|danish|norwegian)"
+    strict_patterns = [
+        rf"\b(?:fluent|native|business\s+fluent|proficient|c1|c2|mother\s+tongue)\s+(?:in\s+)?{non_en_fr_langs}\b",
+        rf"\b{non_en_fr_langs}\s+(?:is\s+required|is\s+mandatory|required|mandatory|fluency\s+required|c1|c2|native)\b",
+        rf"\b(?:fluency|proficiency)\s+in\s+{non_en_fr_langs}\b",
+        r"\bsehr gute deutschkenntnisse\b",
+        r"\bfließend(?:es)? deutsch\b",
+        r"\bdeutschkenntnisse\s+(?:erforderlich|vorausgesetzt|zwingend)\b",
+        r"\bnederlands\s+(?:vereist|verplicht)\b",
+        r"\bvloeiend\s+nederlands\b",
+        r"\bsuomen\s+kielen\s+taito\b",
     ]
-    return any(re.search(p, t) for p in patterns)
+
+    optional_or_context_exemptions = [
+        r"\bor\s+english\b",
+        r"\band/or\s+english\b",
+        r"\benglish\s+or\b",
+        r"\bis\s+a\s+plus\b",
+        r"\ba\s+plus\b",
+        r"\bbonus\b",
+        r"\bnice[\s-]to[\s-]have\b",
+        r"\badvantage\b",
+        r"\bbeneficial\b",
+        r"\boptional\b",
+        r"\bnot\s+required\b",
+        r"\bnot\s+mandatory\b",
+        r"\bno\s+\w+\s+required\b",
+        r"\bpreferred\s+but\s+not\b",
+        r"\bwelcome\s+but\s+not\b",
+        r"\bworking\s+language\s+is\s+english\b",
+        r"\bmarkets?\b",
+        r"\bclients?\b",
+        r"\bcustomers?\b",
+        r"\bcountries\b",
+        r"\bregion\b",
+        r"\bdach\b",
+    ]
+
+    sentences = re.split(r"[\n\r.;!?•]+", t)
+    for sent in sentences:
+        s = sent.strip()
+        if not s:
+            continue
+        if any(re.search(p, s) for p in strict_patterns):
+            if any(re.search(ex, s) for ex in optional_or_context_exemptions):
+                continue
+            return True
+    return False
 
 
 def is_paid_placement_agency(title: str = "", desc: str = "") -> Tuple[bool, str]:
@@ -175,7 +227,7 @@ def is_internship_or_thesis(title: str = "", desc: str = "") -> Tuple[bool, str]
     Écarte immédiatement les CDI / postes Senior / Lead / Staff / Principal / Manager / Ingénieur classique.
     """
     t = (title or "").lower().strip()
-    intern_title_pat = r"\b(?:intern|internship|interns|stage|stagiaire|pfe|thesis|m[ée]moire|graduation|co-?op|student\s+intern|working\s+student|trainee|apprentice)\b"
+    intern_title_pat = r"\b(?:intern|internship|interns|stage|stagiaire|pfe|thesis|m[ée]moire|graduation|co-?op|student\s+intern|working\s+student|trainee|apprentice|praktikum|praktikant|werkstudent|masterarbeit|afstudeer\w*|research\s+intern)\b"
     has_intern_in_title = bool(re.search(intern_title_pat, t))
 
     # Rejet immédiat des titres Senior / Confirmé / Management sans mention explicite de stage
@@ -232,11 +284,26 @@ def is_relevant_tech_role(title: str = "", desc: str = "") -> Tuple[bool, str]:
         (r"\binternships\s+in\s+bali\b", "Agence de placement Bali"),
     ]
 
+    # Signaux explicites d'un rôle d'ingénierie logicielle / IA / Data dans le titre
+    explicit_eng_title_pat = (
+        r"\b(?:software|developer|d[ée]veloppeur|engineer|ing[ée]nieur|full[\s-]?stack|back[\s-]?end|front[\s-]?end|"
+        r"ai\b|machine\s+learning|deep\s+learning|computer\s+vision|mlops|devops|cloud|data\s+scien\w*|data\s+engineer|"
+        r"python|c#|java\b|typescript|react|next\.?js|node\.?js|quantitative|quant\b|sdet|qa\s+automation)\b"
+    )
+    has_explicit_eng_title = bool(re.search(explicit_eng_title_pat, t))
+    hard_non_tech_labels = {
+        "Support Client / Customer Success", "Support Client", "Ressources Humaines",
+        "Apprentissage lycée allemand (Ausbildung)", "UX Research (non technique)",
+        "Administration No-Code (non ingénierie)", "Création de supports de formation",
+        "Agence de placement Bali",
+    }
+
     for pat, label in non_tech_blacklist:
         if re.search(pat, t):
-            # Exception uniquement si le titre contient explicitement AI/ML/Vision Engineer
-            if not re.search(r"\b(ai\s+engineer|machine\s+learning\s+engineer|computer\s+vision|deep\s+learning|mlops)\b", t):
-                return False, label
+            # Ne jamais écarter un vrai poste dev/IA/Data dans la Fintech, Finance, LegalTech, SupplyChainTech, etc.
+            if has_explicit_eng_title and label not in hard_non_tech_labels:
+                continue
+            return False, label
 
     # Vérification qu'il s'agit bien d'un rôle technique Ingénieur Informatique (IA, ML, Dev, Full Stack, Mobile, Cloud, Data, Systèmes)
     tech_signals = [
@@ -259,28 +326,45 @@ def is_relevant_tech_role(title: str = "", desc: str = "") -> Tuple[bool, str]:
 
 def is_unpaid_offer(desc: str = "") -> Tuple[bool, str]:
     """
-    Vérifie si l'offre mentionne explicitement qu'elle est non rémunérée, bénévole ou à pré-période non payée.
+    Vérifie phrase par phrase si le STAGE lui-même est explicitement non rémunéré ou bénévole.
+    Évite les faux positifs Big Tech ('paid volunteer days', 'voluntary EEO disclosure', 'voluntary pension').
     Retourne (True, raison) si non rémunérée, (False, '') sinon.
     """
     t = (desc or "").lower()
+    if not t:
+        return False, ""
+
     unpaid_patterns = [
         (r"\bunpaid\b", "Non rémunéré ('unpaid')"),
         (r"\bnon[\s-]r[ée]mun[ée]r[ée]\b", "Non rémunéré"),
-        (r"\bvoluntary\b", "Bénévole / volontaire ('voluntary')"),
-        (r"\bvolunteer\b", "Bénévole ('volunteer')"),
         (r"\buncompensated\b", "Non indemnisé ('uncompensated')"),
         (r"\bunremunerated\b", "Non rémunéré ('unremunerated')"),
         (r"\bno\s+(?:financial\s+)?compensation\b", "Aucune compensation financière"),
         (r"\bexpenses\s+only\b", "Remboursement de frais uniquement ('expenses only')"),
         (r"\bno\s+salary\b", "Aucun salaire ('no salary')"),
         (r"\bfor\s+college\s+credit\s+only\b", "Uniquement crédits académiques ('college credit only')"),
-        (r"\bb[ée]n[ée]vole\b", "Bénévolat"),
+        (r"\bb[ée]n[ée]volat\b", "Bénévolat"),
+        (r"\bvolunteer\s+(?:internship|intern|position|role|opportunity|program)\b", "Stage bénévole ('volunteer role')"),
+        (r"\bvoluntary\s+(?:unpaid|internship)\b", "Stage bénévole ('voluntary internship')"),
     ]
-    for pat, label in unpaid_patterns:
-        if re.search(pat, t):
-            # Vérifier qu'il ne s'agit pas d'une négation (ex: 'not unpaid')
-            if not re.search(r"\b(?:not|never|no)\s+" + pat, t):
-                return True, label
+    benign_volunteer_contexts = (
+        "volunteer day", "volunteer time", "volunteering", "volunteer leave",
+        "voluntary disclosure", "voluntary self", "voluntary benefit", "voluntary pension",
+        "equal opportunity", "eeo", "charity", "paid time off",
+    )
+
+    sentences = re.split(r"[\n\r.;!?•]+", t)
+    for sent in sentences:
+        s = sent.strip()
+        if not s:
+            continue
+        if any(ctx in s for ctx in benign_volunteer_contexts):
+            continue
+        for pat, label in unpaid_patterns:
+            if re.search(pat, s):
+                # Vérifier qu'il ne s'agit pas d'une négation (ex: 'not unpaid', 'paid, not unpaid')
+                if not re.search(r"\b(?:not|never|no|isn't|is\s+not)\s+" + pat, s):
+                    return True, label
     return False, ""
 
 
@@ -791,17 +875,62 @@ class LinkedInBrowserAgent:
         print(f"\n🔍 [Sourcing] Navigation vers les offres LinkedIn ({filter_label}) : {keywords} ({location})")
         if not self._safe_goto(search_url, timeout_ms=40000):
             return jobs_queue
-        self.human_delay(2.5, 4.0)
-        self.human_scroll(min_scrolls=3, max_scrolls=6)
+        self.human_delay(2.0, 3.5)
+
+        # Scroll dédié du panneau scrollable de GAUCHE (liste des offres LinkedIn)
+        # Sans ce scroll interne, LinkedIn ne charge en lazy-load que 4 à 7 cartes sur 25 !
+        try:
+            for step_idx in range(7):
+                scrolled = self.page.evaluate(
+                    """(step) => {
+                        const selectors = [
+                            '.jobs-search-results-list',
+                            '.scaffold-layout__list',
+                            'div[class*="jobs-search-results-list"]',
+                            'div[class*="scaffold-layout__list"]'
+                        ];
+                        let container = null;
+                        for (const sel of selectors) {
+                            const el = document.querySelector(sel);
+                            if (el && el.scrollHeight > el.clientHeight + 50) {
+                                container = el;
+                                break;
+                            }
+                        }
+                        if (!container) {
+                            const card = document.querySelector("[componentkey*='job-card'], li[data-occludable-job-id], .job-card-container");
+                            let p = card ? card.parentElement : null;
+                            while (p && p !== document.body) {
+                                const style = window.getComputedStyle(p);
+                                if ((style.overflowY === 'auto' || style.overflowY === 'scroll') && p.scrollHeight > p.clientHeight + 50) {
+                                    container = p;
+                                    break;
+                                }
+                                p = p.parentElement;
+                            }
+                        }
+                        if (container) {
+                            const target = Math.min(container.scrollHeight, Math.floor((container.scrollHeight / 6) * (step + 1)));
+                            container.scrollTop = target;
+                            return true;
+                        }
+                        window.scrollBy(0, 600);
+                        return false;
+                    }""",
+                    step_idx,
+                )
+                time.sleep(random.uniform(0.35, 0.65))
+        except Exception:
+            self.human_scroll(min_scrolls=4, max_scrolls=6)
 
         # Sélection des cartes d'offres (support LinkedIn 2026 connecté et interfaces classiques)
         cards_selectors = [
-            "[componentkey*='job-card-component-ref-']",
-            "div[role='button'][componentkey*='job-card']",
+            "li[data-occludable-job-id]",
             ".jobs-search-results-list ul li[data-occludable-job-id]",
             ".scaffold-layout__list-container li.jobs-search-results__list-item",
             "div.job-card-container",
-            "li[data-occludable-job-id]",
+            "div[role='button'][componentkey*='job-card']",
+            "[componentkey*='job-card-component-ref-']",
         ]
 
         found_cards = []
@@ -811,10 +940,8 @@ class LinkedInBrowserAgent:
                 found_cards = elements
                 break
 
-        print(f"📋 [Sourcing] {len(found_cards)} carte(s) d'emploi identifiée(s) sur la page.")
-        self.last_raw_cards_count = len(found_cards)
-
         seen_ids = set()
+        unique_page_ids = set()
         import re
 
         for card in found_cards:
@@ -823,12 +950,11 @@ class LinkedInBrowserAgent:
             try:
                 # 1. Extraction du Job ID
                 raw_id = ""
-                comp_key = card.get_attribute("componentkey") or ""
-                if "job-card-component-ref-" in comp_key:
-                    raw_id = comp_key.split("job-card-component-ref-")[-1].strip()
-
+                raw_id = card.get_attribute("data-occludable-job-id") or card.get_attribute("data-job-id") or ""
                 if not raw_id:
-                    raw_id = card.get_attribute("data-job-id") or card.get_attribute("data-occludable-job-id") or ""
+                    comp_key = card.get_attribute("componentkey") or ""
+                    if "job-card-component-ref-" in comp_key:
+                        raw_id = comp_key.split("job-card-component-ref-")[-1].strip()
 
                 if not raw_id:
                     link_elem = card.locator("a[href*='/jobs/view/'], a.job-card-list__title--link").first
@@ -836,7 +962,14 @@ class LinkedInBrowserAgent:
                     if "/view/" in href:
                         raw_id = href.split("/view/")[1].split("/")[0].split("?")[0]
 
-                if not raw_id or raw_id in applied_ids or raw_id in seen_ids:
+                if not raw_id or raw_id in seen_ids:
+                    continue
+
+                # Dédoublonnage DOM immédiat (évite les logs en double et compte exactement les cartes uniques)
+                seen_ids.add(raw_id)
+                unique_page_ids.add(raw_id)
+
+                if raw_id in applied_ids:
                     continue
 
                 # 2. Extraction du texte brut de la carte pour détection rapide
@@ -956,7 +1089,6 @@ class LinkedInBrowserAgent:
                     continue
 
                 job_url = f"https://www.linkedin.com/jobs/view/{raw_id}/"
-                seen_ids.add(raw_id)
 
                 jobs_queue.append({
                     "id": raw_id,
@@ -968,7 +1100,9 @@ class LinkedInBrowserAgent:
             except Exception as e:
                 continue
 
-        print(f"✨ [Sourcing] File d'attente prête : {len(jobs_queue)} nouvelle(s) offre(s) retenue(s) (Faible concurrence & Actives).")
+        self.last_raw_cards_count = len(unique_page_ids)
+        print(f"📋 [Sourcing] {len(unique_page_ids)} offre(s) unique(s) chargée(s) sur la page (après scroll liste).")
+        print(f"✨ [Sourcing] File d'attente prête : {len(jobs_queue)} nouvelle(s) offre(s) retenue(s) (Actives & Hors France).")
         return jobs_queue
 
     # =========================================================================

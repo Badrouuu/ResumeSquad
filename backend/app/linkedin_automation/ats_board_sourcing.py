@@ -112,11 +112,18 @@ def strip_html(raw_html: str) -> str:
 
 
 def is_short_summer_internship(title: str = "", desc: str = "") -> bool:
-    """Écarte instantanément (0 token) les stages d'été courts (10-12 semaines / 3 mois) incompatibles PFE 5-6 mois."""
+    """Écarte instantanément (0 token) les stages d'été strictement courts (10-12 semaines), sans rejeter les plages flexibles (3-6 mois / min 3 mois)."""
     combined = f"{title} {desc[:2500]}".lower()
-    if any(ok in combined for ok in ("6-month", "6 months", "5-6 months", "6 mois", "5 to 6 months")):
+    if any(
+        ok in combined
+        for ok in (
+            "6-month", "6 months", "5-6 months", "3-6 months", "3–6 months",
+            "3 to 6 months", "4-6 months", "4–6 months", "min. 3 months",
+            "min 3 months", "minimum 3 months", "6 mois", "5 to 6 months",
+        )
+    ):
         return False
-    return bool(re.search(r"\b(?:10|11|12)[\s-]*week(?:s)?\b|\bsummer\s+(?:2027\s+)?intern(?:ship)?\b|\b3[\s-]*month(?:s)?\s+intern", combined))
+    return bool(re.search(r"\b(?:10|11|12)[\s-]*week(?:s)?\b|\bsummer\s+(?:2027\s+)?intern(?:ship)?\b|\b3[\s-]*month(?:s)?\s+summer", combined))
 
 
 def is_eligible_eu_intern_posting(title: str, location: str, exclude_france: bool = True) -> bool:
