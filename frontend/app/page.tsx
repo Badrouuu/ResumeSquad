@@ -9,6 +9,7 @@ import {
   calculateOfferPriority,
 } from "./data/radarOffers";
 import { UserJobPreferences } from "./data/userPreferences";
+import AbroadJobBoardsView from "./components/AbroadJobBoardsView";
 
 export type ApplicationStatus = "en_attente" | "entretien" | "offre" | "refus" | "a_finaliser_manuellement";
 
@@ -132,7 +133,7 @@ const findRemoteEvidenceSnippet = (text: string): { isRemote: boolean; quote: st
 };
 
 export default function Home() {
-  const [currentView, setCurrentView] = useState<"generator" | "radar" | "autopilot" | "tracker">("generator");
+  const [currentView, setCurrentView] = useState<"generator" | "radar" | "abroad" | "autopilot" | "tracker">("generator");
 
   // États Auto-Pilot & Discord Webhook
   const [discordWebhook, setDiscordWebhook] = useState("");
@@ -2094,6 +2095,19 @@ ${formattedParagraphs}
             <span>🔍 Radar d&apos;Offres PFE</span>
             <span className="px-1.5 py-0.2 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-bold">
               {allRadarOffers.length}
+            </span>
+          </button>
+          <button
+            onClick={() => setCurrentView("abroad")}
+            className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition ${
+              currentView === "abroad"
+                ? "bg-blue-600 text-white shadow-sm"
+                : "text-[#a1a1aa] hover:text-white hover:bg-[#27272a]"
+            }`}
+          >
+            <span>🌍 Portails Étranger</span>
+            <span className="px-1.5 py-0.2 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-bold">
+              23
             </span>
           </button>
           <button
@@ -4478,6 +4492,12 @@ ${formattedParagraphs}
             </div>
           </div>
         </div>
+      )}
+      {/* ========================================================================= */}
+      {/* VUE : PORTAILS POUR POSTULER À L'ÉTRANGER (HORS FRANCE)                   */}
+      {/* ========================================================================= */}
+      {currentView === "abroad" && (
+        <AbroadJobBoardsView onOpenGenerator={() => setCurrentView("generator")} />
       )}
       </div>
 
