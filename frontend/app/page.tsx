@@ -186,7 +186,26 @@ export default function Home() {
   const [jobText, setJobText] = useState(DEFAULT_JOB_TEXT);
 
   const [isRunning, setIsRunning] = useState(false);
-  const [activeTab, setActiveTab] = useState<"bullets" | "strategy" | "cover_letter" | "latex">("bullets");
+  const [activeTab, setActiveTab] = useState<"bullets" | "strategy" | "cover_letter" | "direct_email" | "latex">("bullets");
+  const [directEmail, setDirectEmail] = useState<{
+    recipientEmail: string;
+    recipientName: string;
+    tone: "startup_builder" | "corporate";
+    subject: string;
+    body: string;
+    noFormalCoverLetter: boolean;
+    requiredAttachments: string[];
+  }>({
+    recipientEmail: "",
+    recipientName: "",
+    tone: "corporate",
+    subject: "Internship Application (March 2027, 6 months) - Badroudine Bacar",
+    body: "",
+    noFormalCoverLetter: false,
+    requiredAttachments: ["CV PDF"],
+  });
+  const [checkedAttachments, setCheckedAttachments] = useState<Record<string, boolean>>({});
+  const [copiedDirectEmail, setCopiedDirectEmail] = useState(false);
   const [coverLetter, setCoverLetter] = useState<string>(DEFAULT_COVER_LETTER);
   const [copyLetterSuccess, setCopyLetterSuccess] = useState(false);
 
@@ -974,6 +993,11 @@ Profil requis :
           data.coverLetter ||
           (data.versions && (data.versions.fr?.coverLetter || data.versions.en?.coverLetter));
         if (resolvedLetter) setCoverLetter(resolvedLetter);
+        if (data.directEmail) {
+          setDirectEmail(data.directEmail);
+          setCheckedAttachments({});
+          setCopiedDirectEmail(false);
+        }
 
         setIsLetterOutdated(false);
         if (data.atsScore) setAtsScore(data.atsScore);
@@ -2588,7 +2612,18 @@ ${formattedParagraphs}
                       activeTab === "cover_letter" ? "bg-blue-600 text-white" : "text-[#a1a1aa] hover:bg-[#09090b]"
                     }`}
                   >
-                    ✉️ Lettre de Motivation
+                    📄 Lettre de Motivation
+                  </button>
+                  <button
+                    onClick={() => setActiveTab("direct_email")}
+                    className={`text-xs px-3.5 py-1.5 rounded-lg font-medium transition flex items-center gap-1.5 ${
+                      activeTab === "direct_email" ? "bg-emerald-600 text-white" : "text-[#a1a1aa] hover:bg-[#09090b]"
+                    }`}
+                  >
+                    ✉️ Mail Direct &amp; PJ
+                    {directEmail.recipientEmail && (
+                      <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" title="Email recruteur détecté" />
+                    )}
                   </button>
                   <button
                     onClick={() => setActiveTab("latex")}
@@ -2972,6 +3007,126 @@ ${formattedParagraphs}
               )}
 
               {/* Onglet 4 : LaTeX */}
+              {/* ONGLET : Mail Direct Recruteur + Check-list Anti-Oubli Pièces Jointes */}
+              {activeTab === "direct_email" && (() => {
+                const reqList = directEmail.requiredAttachments.length > 0 ? directEmail.requiredAttachments : ["CV PDF"];
+                const checkedCount = reqList.filter((item) => checkedAttachments[item]).length;
+                const allChecked = checkedCount === reqList.length;
+                const mailtoHref = `mailto:${encodeURIComponent(directEmail.recipientEmail || "")}?subject=${encodeURIComponent(directEmail.subject || "")}&body=${encodeURIComponent(directEmail.body || "")}`;
+
+                return (
+                  <div className="space-y-4">
+                    {/* Bannière Check-list Anti-Oubli */}
+                    <div className={`rounded-xl border p-4 ${allChecked ? "bg-emerald-950/30 border-emerald-500/40" : "bg-amber-950/30 border-amber-500/50"}`}>
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <span className="text-sm font-semibold text-white">
+                          {allChecked ? "✅ Toutes les pièces jointes sont prêtes !" : "⚠️ CHECK-LIST ANTI-OUBLI : Pièces jointes exigées par l'offre"}
+                        </span>
+                        <span className="text-xs font-mono px-2 py-0.5 rounded bg-black/40 text-amber-300">
+                          {checkedCount}/{reqList.length} cochée(s)
+                        </span>
+                      </div>
+                      {directEmail.noFormalCoverLetter && (
+                        <p className="text-xs text-emerald-300 mb-2">
+                          ⚡ Cette offre précise « No formal cover letter needed » : envoie ce mail direct court sans lettre formelle.
+                        </p>
+                      )}
+                      <div className="space-y-2 mt-2">
+                        {reqList.map((item) => (
+                          <label key={item} className="flex items-center gap-2.5 text-xs text-zinc-200 cursor-pointer select-none">
+                            <input
+                              type="checkbox"
+                              checked={Boolean(checkedAttachments[item])}
+                              onChange={(e) =>
+                                setCheckedAttachments((prev) => ({ ...prev, [item]: e.target.checked }))
+                              }
+                              className="w-4 h-4 accent-emerald-500 rounded"
+                            />
+                            <span className={checkedAttachments[item] ? "line-through text-zinc-400" : "font-medium text-white"}>
+                              {item}
+                            </span>
+                          </label>
+                        ))}
+                      </div>
+                      <p className="text-[11px] text-amber-200/80 mt-2.5">
+                        💡 Coche chaque pièce ci-dessus après l&apos;avoir préparée sur ton PC pour déverrouiller le bouton d&apos;envoi (rappel : un lien mailto ne peut pas joindre les PDF automatiquement, pense à les glisser dans ton mail !).
+                      </p>
+                    </div>
+
+                    {/* Destinataire & Objet */}
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-[11px] text-zinc-400 mb-1">Destinataire (Email détecté)</label>
+                        <input
+                          type="email"
+                          value={directEmail.recipientEmail}
+                          onChange={(e) => setDirectEmail((prev) => ({ ...prev, recipientEmail: e.target.value }))}
+                          placeholder="recruiter@company.com"
+                          className="w-full rounded-lg bg-[#09090b] border border-zinc-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[11px] text-zinc-400 mb-1">
+                          Objet du mail ({directEmail.tone === "startup_builder" ? "Ton Startup Builder" : "Ton Direct Corporate"})
+                        </label>
+                        <input
+                          type="text"
+                          value={directEmail.subject}
+                          onChange={(e) => setDirectEmail((prev) => ({ ...prev, subject: e.target.value }))}
+                          className="w-full rounded-lg bg-[#09090b] border border-zinc-800 px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-500"
+                        />
+                      </div>
+                    </div>
+
+                    {/* Corps du mail éditable */}
+                    <div>
+                      <label className="block text-[11px] text-zinc-400 mb-1">Corps du mail prêt à envoyer</label>
+                      <textarea
+                        rows={12}
+                        value={directEmail.body}
+                        onChange={(e) => setDirectEmail((prev) => ({ ...prev, body: e.target.value }))}
+                        placeholder="Lancez le pipeline sur une offre pour générer automatiquement le mail direct..."
+                        className="w-full rounded-xl bg-[#09090b] border border-zinc-800 p-3.5 text-xs leading-relaxed text-zinc-100 focus:outline-none focus:border-emerald-500 font-sans"
+                      />
+                    </div>
+
+                    {/* Actions */}
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const full = `To: ${directEmail.recipientEmail}\nSubject: ${directEmail.subject}\n\n${directEmail.body}`;
+                          navigator.clipboard.writeText(full);
+                          setCopiedDirectEmail(true);
+                          setTimeout(() => setCopiedDirectEmail(false), 2500);
+                        }}
+                        className="px-3.5 py-2 rounded-lg text-xs font-medium bg-zinc-800 hover:bg-zinc-700 text-white transition"
+                      >
+                        {copiedDirectEmail ? "✅ Copié !" : "📋 Copier Destinataire + Objet + Mail"}
+                      </button>
+
+                      {allChecked ? (
+                        <a
+                          href={mailtoHref}
+                          className="px-4 py-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                        >
+                          🚀 Ouvrir dans mon client Mail (mailto) — PJ vérifiées !
+                        </a>
+                      ) : (
+                        <button
+                          type="button"
+                          disabled
+                          className="px-4 py-2 rounded-lg text-xs font-semibold bg-zinc-800/70 text-zinc-500 cursor-not-allowed border border-zinc-700"
+                          title="Cochez d'abord toutes les pièces jointes ci-dessus"
+                        >
+                          🔒 Coche les {reqList.length - checkedCount} pièce(s) jointe(s) avant d&apos;ouvrir Mail
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {activeTab === "latex" && (
                 <div className="space-y-3 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2">

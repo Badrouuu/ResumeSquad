@@ -35,6 +35,15 @@ export interface RunPipelineResult {
     };
   };
   coverLetter: string;
+  directEmail?: {
+    recipientEmail: string;
+    recipientName: string;
+    tone: "startup_builder" | "corporate";
+    subject: string;
+    body: string;
+    noFormalCoverLetter: boolean;
+    requiredAttachments: string[];
+  };
   atsScore: number;
   coverageRate: number;
   strategyNote?: string;
@@ -156,6 +165,13 @@ ${jobText.slice(0, 4500)}
 - Style exécutif sobre, zéro boilerplate, AUCUN emoji ni logo.
 - 4 paragraphes percutants : Accroche & adéquation entreprise, réalisations concrètes chiffrées, rigueur CPGE TSI & diplôme EILCO, disponibilité mars 2027 (6 mois) et mobilité internationale.
 
+=== MAIL DIRECT RECRUTEUR / FONDATEUR ("directEmail") ===
+En plus de la lettre formelle, génère un objet "directEmail" prêt à être envoyé par email :
+- Si l'offre vient d'une startup ou demande "no formal cover letter" / "apply directly by email", adopte le ton "startup_builder" : mail court (110-150 mots), direct, humain, de builder à builder, avec liens GitHub concrets (https://github.com/Badrouuu/ResumeSquad, https://github.com/Badrouuu/Guess-What, https://github.com/Badrouuu/mlops-churn-project, https://github.com/Badrouuu/etiquette_jaune). Sinon adopte le ton "corporate" concis (90-130 mots).
+- INTERDICTION STRICTE de puces ("•", "- "), gras ("**"), tirets cadratins ("—") et phrases robotiques.
+- Dans la 1ère phrase, cite explicitement le poste et l'entreprise.
+- Extrais "recipientEmail" (si un email figure dans l'annonce), "recipientName" (prénom/nom du fondateur ou recruteur si mentionné), "noFormalCoverLetter" (true si l'offre déconseille une lettre formelle), et "requiredAttachments" (ex: ["CV PDF", "Relevé de notes (Transcript of records)"]).
+
 Réponds STRICTEMENT au format JSON valide respectant ce schéma :
 {
   "language": "en" | "fr",
@@ -200,6 +216,15 @@ Réponds STRICTEMENT au format JSON valide respectant ce schéma :
     }
   },
   "coverLetter": "string",
+  "directEmail": {
+    "recipientEmail": "email recruteur détecté ou chaîne vide",
+    "recipientName": "prénom/nom du fondateur ou recruteur si mentionné",
+    "tone": "startup_builder" | "corporate",
+    "subject": "Objet concis prêt à envoyer",
+    "body": "Corps du mail humain prêt à copier (zéro puce, zéro em-dash, signé Badroudine Bacar)",
+    "noFormalCoverLetter": boolean,
+    "requiredAttachments": ["CV PDF"]
+  },
   "atsScore": 92,
   "coverageRate": 89.5,
   "strategyNote": "string"
@@ -411,6 +436,58 @@ Réponds STRICTEMENT au format JSON valide respectant ce schéma :
     if (parsedResult.versions?.en?.coverLetter)
       parsedResult.versions.en.coverLetter = purgeNeurotech(parsedResult.versions.en.coverLetter);
   }
+
+  // Extraction déterministe anti-oubli : email destinataire & pièces jointes obligatoires exigées par l'offre
+  const rawEmailMatches = (jobText.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g) || []).filter(
+    (em) => !/noreply|no-reply|example\.com|linkedin\.com|privacy@|gdpr@|badroudinebacar@/i.test(em)
+  );
+  const detectedEmail = rawEmailMatches[0] || "";
+  const noFormalCL = /no\s+formal\s+cover\s+letter|no\s+cover\s+letter\s+(?:needed|required)|pas\s+de\s+lettre\s+de\s+motivation/i.test(
+    jobText
+  );
+  const detectedAttachments: string[] = [
+    `CV PDF (CV_Badroudine_Bacar_${(finalComp || "Entreprise").replace(/[^a-zA-Z0-9]+/g, "_")}.pdf)`,
+  ];
+  if (/transcript|relev[ée]\s+de\s+notes|academic\s+records?|notenspiegel|grades?\s+report/i.test(jobText)) {
+    detectedAttachments.push("Relevé de notes (Transcript of records)");
+  }
+  if (!noFormalCL && /cover\s+letter|lettre\s+de\s+motivation|motivation\s+letter/i.test(jobText)) {
+    detectedAttachments.push("Lettre de motivation PDF");
+  }
+  if (/recommendation\s+letter|reference\s+letter|lettre\s+de\s+recommandation/i.test(jobText)) {
+    detectedAttachments.push("Lettre de recommandation");
+  }
+  if (/github|portfolio|links?\s+to\s+(?:things|projects)/i.test(jobText)) {
+    detectedAttachments.push("Liens GitHub / Projets inclus dans le corps du mail");
+  }
+
+  const aiEmail = parsedResult.directEmail || {};
+  const mergedAttachments = Array.from(
+    new Set([
+      ...detectedAttachments,
+      ...(Array.isArray(aiEmail.requiredAttachments) ? aiEmail.requiredAttachments.map((x: any) => String(x).trim()).filter(Boolean) : []),
+    ])
+  );
+  const cleanEmailBody = String(aiEmail.body || parsedResult.coverLetter || "")
+    .replace(/—/g, "-")
+    .replace(/\*\*/g, "")
+    .trim();
+  const cleanEmailSubject = String(
+    aiEmail.subject ||
+      `${parsedResult.detectedJobTitle || jobTitle} (March 2027, 6 months) - Badroudine Bacar`
+  )
+    .replace(/—/g, "-")
+    .trim();
+
+  parsedResult.directEmail = {
+    recipientEmail: String(aiEmail.recipientEmail || detectedEmail || "").trim(),
+    recipientName: String(aiEmail.recipientName || "").trim(),
+    tone: aiEmail.tone === "startup_builder" || noFormalCL ? "startup_builder" : "corporate",
+    subject: cleanEmailSubject,
+    body: cleanEmailBody,
+    noFormalCoverLetter: Boolean(aiEmail.noFormalCoverLetter || noFormalCL),
+    requiredAttachments: mergedAttachments,
+  };
 
   return {
     success: true,
