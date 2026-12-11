@@ -414,8 +414,7 @@ def run_ats_boards_cycle(
             cmd.append("--headless")
         if not dry_run:
             cmd.append("--auto-submit")
-        if discord.webhook_url:
-            cmd.extend(["--webhook", discord.webhook_url])
+        # Ne pas passer --webhook au sous-processus pour éviter un double message Discord
 
         res_data: Dict[str, Any] = {}
         try:

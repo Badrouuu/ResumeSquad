@@ -209,7 +209,7 @@ export async function POST(request: Request) {
     } else {
       args.push("--allow-france");
     }
-    args.push("--under-10-applicants", "--max-applicants", "10");
+    args.push("--prepare-only", "--allow-high-competition");
 
     // Ouvrir le fichier de log pour écriture continue
     const outLogStream = fs.openSync(logFile, "a");

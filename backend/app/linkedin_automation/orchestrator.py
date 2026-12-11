@@ -805,6 +805,16 @@ class LinkedInEasyApplyOrchestrator:
             company = job.get("company", company)
             location = job.get("location", location)
 
+            # Anti-doublon post-enrichissement (évite 2 messages Discord si LinkedIn republie le même poste sous 2 IDs)
+            enriched_comp_key = f"{(company or '').lower().strip()}::{(title or '').lower().strip()}"
+            if enriched_comp_key in applied_identifiers:
+                print(f"   ⏭️ [Anti-Doublon Post-Enrichissement] '{company} - {title}' déjà traitée/notifiée. Ignorée.")
+                applied_identifiers.add(job_id)
+                if job_url:
+                    applied_identifiers.add(job_url.strip().rstrip("/"))
+                continue
+            comp_key = enriched_comp_key
+
             # Re-vérification EILCO / hors-Europe après enrichissement (ex: EDF, CNRS, Bali)
             if self.exclude_france and (is_france_location(location) or is_france_location(title) or is_france_location(company)):
                 print(f"   🚫 [Filtre EILCO Post-Enrichissement] Offre France/Hors-UE écartée : {title} — {company} ({location}).")
@@ -908,21 +918,23 @@ class LinkedInEasyApplyOrchestrator:
                 letter_text, title, company, output_dir=str(self.output_dir), language=offer_lang
             )
 
-            # MODE PRÉPARATION UNIQUEMENT (0 ENVOI AUTO) : CV + Lettre + Contact RH + Supabase + Discord
+            # MODE PRÉPARATION UNIQUEMENT (0 ENVOI AUTO, 0 CLIC EXTERNE) : CV + Lettre + Contact RH + Supabase + Discord
             if self.prepare_only:
-                portal_url = job_url
-                if apply_type == "external":
-                    try:
-                        portal_url = self.browser_agent.extract_external_apply_url() or job_url
-                    except Exception:
-                        portal_url = job_url
+                # Ne JAMAIS cliquer sur 'Postuler' ni ouvrir d'onglet hors LinkedIn (gain de temps massif).
+                # On lit uniquement un href externe déjà présent passivement dans le DOM, sinon on garde l'URL LinkedIn.
+                raw_dom_href = str(apply_type_info.get("href") or "").strip()
+                portal_url = (
+                    raw_dom_href
+                    if (raw_dom_href.startswith("http") and "linkedin.com" not in raw_dom_href.lower())
+                    else job_url
+                )
 
                 prep_label = "Easy Apply LinkedIn" if apply_type == "easy_apply" else "Portail Externe ATS"
                 prep_reason = (
                     f"Dossier prêt ({prep_label}) — Score {job['priority_score']}/10 | "
                     f"CV & Lettre PDF dans backend/output/ (0 envoi auto)"
                 )
-                print(f"   📦 [Mode Préparation] Dossier complet prêt pour {company} ({prep_label}) -> Envoi Discord & Supabase (aucun clic auto).")
+                print(f"   📦 [Mode Préparation] Dossier complet prêt pour {company} ({prep_label}) -> 1 seul envoi Discord & Supabase (0 clic externe).")
 
                 self.record_manual_action_application(
                     job, apply_type, prep_reason, portal_url, screenshot_path=None, cv_name=company_cv_name
@@ -945,7 +957,7 @@ class LinkedInEasyApplyOrchestrator:
                 if job_url:
                     applied_identifiers.add(job_url.strip().rstrip("/"))
                 applied_identifiers.add(comp_key)
-                time.sleep(1.2)
+                time.sleep(0.5)
                 continue
 
             if apply_type == "external":
@@ -976,8 +988,7 @@ class LinkedInEasyApplyOrchestrator:
                         cmd.append("--headless")
                     if not self.dry_run:
                         cmd.append("--auto-submit")
-                    if self.discord_notifier.webhook_url:
-                        cmd.extend(["--webhook", self.discord_notifier.webhook_url])
+                    # Ne pas passer --webhook au sous-processus : l'orchestrateur envoie l'unique notif Discord en fin d'étape
                     if active_cv_path and os.path.exists(active_cv_path):
                         cmd.extend(["--cv-pdf", active_cv_path])
 
