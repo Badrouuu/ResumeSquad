@@ -24,6 +24,7 @@ from .browser_agent import (
     is_unpaid_offer,
     is_paid_placement_agency,
     is_france_location,
+    is_allowed_francophone_abroad,
     is_relevant_tech_role,
     is_internship_or_thesis,
     should_reject_saturated_offer,
@@ -46,7 +47,7 @@ DOMAIN_PRIORITIES = [
     {"prio": 5, "domain": "Machine Learning & Deep Learning (Stage)", "kw": '("Machine Learning" OR "Deep Learning") AND ("Intern" OR "Internship")', "f_e": False},
     {"prio": 6, "domain": "Computer Vision (Stage)", "kw": '("Computer Vision" OR "Image Processing") AND ("Intern" OR "Internship")', "f_e": False},
     {"prio": 7, "domain": "Master Thesis / MSc Thesis CS & AI", "kw": '("Master Thesis" OR "MSc Thesis") AND ("AI" OR "Machine Learning" OR "Software" OR "Data")', "f_e": False},
-    {"prio": 8, "domain": "Stage Développeur / Ingénieur Informatique / IA (FR)", "kw": '("Stage" OR "Stagiaire" OR "PFE") AND ("Développeur" OR "Full Stack" OR "Intelligence Artificielle" OR "Informatique")', "f_e": False},
+    {"prio": 8, "domain": "Stage Développeur / Ingénieur Informatique / IA (FR Hors-France)", "kw": '("Stage" OR "Stagiaire" OR "PFE") AND ("Développeur" OR "Full Stack" OR "Intelligence Artificielle" OR "Informatique")', "f_e": False, "locations": ["Luxembourg", "Suisse", "Belgique"]},
     {"prio": 9, "domain": "Cloud & DevOps & MLOps (Stage)", "kw": '("Cloud" OR "DevOps" OR "MLOps") AND ("Intern" OR "Internship")', "f_e": False},
     {"prio": 10, "domain": "Mobile / Flutter / Embedded / CS (Stage)", "kw": '("Computer Science" OR "Mobile" OR "Flutter" OR "Embedded") AND ("Intern" OR "Internship")', "f_e": False},
     {"prio": 11, "domain": "Data Science & Data Engineering (Stage)", "kw": '("Data Science" OR "Data Engineer") AND ("Intern" OR "Internship")', "f_e": False},
@@ -582,39 +583,47 @@ class LinkedInEasyApplyOrchestrator:
                         p_num = track["prio"]
                         p_name = track["domain"]
                         p_kw = track["kw"]
+                        # Certaines pistes (ex: P8 stages FR) ciblent explicitement Luxembourg/Suisse/Belgique
+                        # au lieu de "Europe" afin d'éviter 95% de bruit provenant de France.
+                        track_locations = (
+                            track["locations"]
+                            if (self.exclude_france and track.get("locations") and "europe" in self.location.lower())
+                            else [self.location]
+                        )
                         offsets = [0, 25, 50, 75] if self.exhaustive else [0]
                         track_added = 0
-                        for offset in offsets:
-                            if len(queue) >= target_queue_size:
-                                break
-                            page_lbl = f" [Page {(offset // 25) + 1}]" if self.exhaustive else ""
-                            print(f"\n🔎 [Piste {p_num}/{len(DOMAIN_PRIORITIES)} : {p_name}]{page_lbl} Sourcing : {p_kw} ({self.location})...")
-                            track_limit = min(per_track_cap, target_queue_size - len(queue))
-                            sub_queue = self.browser_agent.search_easy_apply_jobs(
-                                keywords=p_kw,
-                                location=self.location,
-                                max_jobs=track_limit,
-                                applied_ids=applied_identifiers.union(seen_job_ids),
-                                easy_apply_only=pass_easy_only,
-                                exclude_france=self.exclude_france,
-                                under_10_applicants=False,
-                                max_applicants_threshold=100,
-                                time_filter=self.time_filter,
-                                start_offset=offset,
-                                internship_only=track.get("f_e", True),
-                            )
-                            page_added = 0
-                            for j in sub_queue:
-                                if j["id"] not in seen_job_ids:
-                                    seen_job_ids.add(j["id"])
-                                    j["domain_priority"] = f"P{p_num} - {p_name}"
-                                    queue.append(j)
-                                    page_added += 1
-                                    track_added += 1
-                            # Arrêt basé sur le nombre réel d'offres UNIQUES chargées sur la page (après scroll panneau gauche)
-                            raw_cards = getattr(self.browser_agent, "last_raw_cards_count", 0)
-                            if raw_cards < 10:
-                                break
+                        for target_loc in track_locations:
+                            for offset in offsets:
+                                if len(queue) >= target_queue_size:
+                                    break
+                                page_lbl = f" [Page {(offset // 25) + 1}]" if self.exhaustive else ""
+                                print(f"\n🔎 [Piste {p_num}/{len(DOMAIN_PRIORITIES)} : {p_name}]{page_lbl} Sourcing : {p_kw} ({target_loc})...")
+                                track_limit = min(per_track_cap, target_queue_size - len(queue))
+                                sub_queue = self.browser_agent.search_easy_apply_jobs(
+                                    keywords=p_kw,
+                                    location=target_loc,
+                                    max_jobs=track_limit,
+                                    applied_ids=applied_identifiers.union(seen_job_ids),
+                                    easy_apply_only=pass_easy_only,
+                                    exclude_france=self.exclude_france,
+                                    under_10_applicants=False,
+                                    max_applicants_threshold=100,
+                                    time_filter=self.time_filter,
+                                    start_offset=offset,
+                                    internship_only=track.get("f_e", True),
+                                )
+                                page_added = 0
+                                for j in sub_queue:
+                                    if j["id"] not in seen_job_ids:
+                                        seen_job_ids.add(j["id"])
+                                        j["domain_priority"] = f"P{p_num} - {p_name}"
+                                        queue.append(j)
+                                        page_added += 1
+                                        track_added += 1
+                                # Arrêt basé sur le nombre réel d'offres UNIQUES chargées sur la page (après scroll panneau gauche)
+                                raw_cards = getattr(self.browser_agent, "last_raw_cards_count", 0)
+                                if raw_cards < 10:
+                                    break
                         if queue:
                             self._save_queue_checkpoint(queue)
                         print(f"   ✨ +{track_added} offre(s) retenue(s) pour {p_name} (Total file : {len(queue)}/{target_queue_size})")
@@ -815,10 +824,17 @@ class LinkedInEasyApplyOrchestrator:
                 continue
             comp_key = enriched_comp_key
 
-            # Re-vérification EILCO / hors-Europe après enrichissement (ex: EDF, CNRS, Bali)
-            if self.exclude_france and (is_france_location(location) or is_france_location(title) or is_france_location(company)):
+            # Re-vérification EILCO / hors-Europe après enrichissement (ex: EDF, CNRS, Bali, villes FR sans ", France")
+            if self.exclude_france and (
+                is_france_location(location)
+                or is_france_location(title)
+                or is_france_location(company)
+                or (offer_lang == "fr" and not is_allowed_francophone_abroad(f"{location} {title} {desc[:400]}"))
+            ):
                 print(f"   🚫 [Filtre EILCO Post-Enrichissement] Offre France/Hors-UE écartée : {title} — {company} ({location}).")
                 applied_identifiers.add(job_id)
+                if job_url:
+                    applied_identifiers.add(job_url.strip().rstrip("/"))
                 continue
 
             # 3. Détection du type de postulation (Easy Apply vs ATS Externe) + âge + candidats
@@ -866,6 +882,8 @@ class LinkedInEasyApplyOrchestrator:
                 applicant_count=applicants_count,
                 posted_age_hours=posted_age_hours,
                 previous_companies=seen_companies_session,
+                job_location=location,
+                exclude_france=self.exclude_france,
             )
 
             if cv_data.get("decision") == "REJECT":

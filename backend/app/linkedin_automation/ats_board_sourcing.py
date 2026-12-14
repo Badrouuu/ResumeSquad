@@ -325,6 +325,8 @@ def run_ats_boards_cycle(
             applicant_count=None,
             posted_age_hours=24.0,
             previous_companies=seen_companies,
+            job_location=location,
+            exclude_france=exclude_france,
         )
 
         if cv_data.get("decision") == "REJECT":

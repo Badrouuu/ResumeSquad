@@ -49,13 +49,22 @@ def is_france_location(loc_str: str) -> bool:
     if any(re.search(r'\b' + re.escape(ne) + r'\b', s) for ne in non_europe):
         return True
 
-    # Exceptions pays européens autorisés (attention : ne pas autoriser 'remote' si couplé à France/Bali)
+    # Exceptions pays européens & grandes villes hors-France autorisés
     eu_allowed = [
-        "suisse", "switzerland", "schweiz", "luxembourg", "belgique", "belgium",
-        "germany", "allemagne", "netherlands", "pays-bas", "holland", "sweden", "suède",
-        "denmark", "danemark", "ireland", "irlande", "austria", "autriche", "norway", "norvège",
-        "finland", "finlande", "poland", "pologne", "spain", "espagne", "italy", "italie",
-        "united kingdom", "london", "portugal", "lisbon", "czech", "prague", "estonia", "tallinn",
+        "suisse", "switzerland", "schweiz", "genève", "geneve", "geneva", "lausanne", "zurich", "zürich",
+        "bâle", "basel", "berne", "bern", "vaud", "neuchâtel", "neuchatel", "fribourg", "valais",
+        "luxembourg", "esch-sur-alzette", "belval", "kirchberg", "bertrange", "mamer", "windhof", "betzdorf", "strassen",
+        "belgique", "belgium", "bruxelles", "brussels", "liège", "liege", "namur", "louvain", "leuven",
+        "charleroi", "mons", "wavre", "nivelles", "anvers", "antwerp", "gand", "ghent",
+        "germany", "allemagne", "berlin", "munich", "münchen", "hamburg", "frankfurt", "stuttgart", "cologne", "köln",
+        "netherlands", "pays-bas", "holland", "amsterdam", "rotterdam", "utrecht", "eindhoven", "delft",
+        "sweden", "suède", "stockholm", "gothenburg", "denmark", "danemark", "copenhagen",
+        "ireland", "irlande", "dublin", "austria", "autriche", "vienna", "wien",
+        "norway", "norvège", "oslo", "finland", "finlande", "helsinki", "espoo", "uusimaa",
+        "poland", "pologne", "warsaw", "krakow", "spain", "espagne", "madrid", "barcelona", "barcelone",
+        "italy", "italie", "milan", "rome", "turin", "greece", "grèce", "athènes", "athens",
+        "united kingdom", "london", "londres", "cambridge", "oxford", "edinburgh",
+        "portugal", "lisbon", "lisbonne", "porto", "czech", "prague", "estonia", "tallinn", "monaco",
     ]
     if any(k in s for k in eu_allowed):
         return False
@@ -65,16 +74,58 @@ def is_france_location(loc_str: str) -> bool:
         "lille", "marseille", "rennes", "strasbourg", "montpellier",
         "nice, france", "nice (france)", "nice, provence", "nice, alpes-maritimes",
         "grenoble", "sophia antipolis", "brest", "rouen", "reims", "clermont-ferrand",
-        "île-de-france", "ile-de-france", "hauts-de-france", "auvergne", "rhône-alpes",
+        "île-de-france", "ile-de-france", "hauts-de-france", "auvergne", "rhône-alpes", "rhone-alpes",
         "occitanie", "nouvelle-aquitaine", "grand est", "pays de la loire", "bretagne",
         "normandie", "normandy", "bourgogne", "centre-val de loire", "corse", "calais", "dunkerque",
         "caligny", "flers", "caen", "le havre", "station f", "station-f",
         "edf", "cnrs", "inria", "cea saclay", "cea grenoble",
+        # Villes françaises & banlieues tech fréquentes sans mention ", France" sur LinkedIn FR
+        "châtillon", "chatillon", "le plessis-robinson", "plessis-robinson", "bourges",
+        "aix-en-provence", "olivet", "nancy", "orléans", "orleans", "metz", "dijon",
+        "angers", "tours", "limoges", "amiens", "besançon", "besancon", "perpignan",
+        "mulhouse", "pau", "annecy", "chambéry", "chambery", "valence", "avignon",
+        "toulon", "cannes", "antibes", "valbonne", "biot", "mérignac", "merignac",
+        "pessac", "blagnac", "labège", "labege", "colomiers", "vélizy", "velizy",
+        "massy", "saclay", "palaiseau", "orsay", "boulogne-billancourt", "issy-les-moulineaux",
+        "neuilly-sur-seine", "levallois", "courbevoie", "la défense", "la defense",
+        "puteaux", "nanterre", "clichy", "saint-ouen", "montrouge", "malakoff", "bagneux",
+        "antony", "clamart", "meudon", "sèvres", "sevres", "suresnes", "rueil-malmaison",
+        "colombes", "asnières", "asnieres", "gennevilliers", "saint-denis", "aubervilliers",
+        "pantin", "vincennes", "montreuil", "ivry-sur-seine", "vitry-sur-seine",
+        "créteil", "creteil", "noisy-le-grand", "marne-la-vallée", "cergy", "guyancourt",
+        "montigny-le-bretonneux", "trappes", "versailles", "saint-quentin-en-yvelines",
+        "évry", "evry", "les ulis", "villejuif", "gentilly", "arcueil", "fontenay-aux-roses",
+        "villeneuve-d'ascq", "roubaix", "tourcoing", "villeurbanne", "vénissieux", "venissieux",
+        "meylan", "montbonnot", "cestas", "cesson-sévigné", "cesson-sevigne", "bruz",
+        "saint-herblain", "carquefou", "illkirch", "schiltigheim", "vandœuvre", "vandoeuvre",
+        "niort", "poitiers", "la rochelle", "le mans", "lannion", "vannes", "lorient",
+        "quimper", "cherbourg", "troyes", "belfort", "sochaux", "béziers", "beziers",
+        "nîmes", "nimes", "bayonne", "tarbes", "albi", "castres", "saint-malo", "saint-nazaire",
+        "cedex", "provence-alpes-côte d'azur",
     ]
     for ind in france_indicators:
         if re.search(r'\b' + re.escape(ind) + r'\b', s):
             return True
     return False
+
+
+def is_allowed_francophone_abroad(text: str) -> bool:
+    """
+    Vérifie si une offre rédigée en français mentionne explicitement un pays/ville francophone HORS France
+    (Suisse, Luxembourg, Belgique, Monaco). Toute autre offre en français sans cette mention est en France !
+    """
+    if not text:
+        return False
+    s = text.lower()
+    allowed_fr_abroad = (
+        "suisse", "switzerland", "schweiz", "genève", "geneve", "geneva", "lausanne", "vaud",
+        "neuchâtel", "neuchatel", "fribourg", "valais", "zurich", "zürich", "bâle", "basel", "berne", "bern", "romand",
+        "luxembourg", "esch-sur-alzette", "belval", "kirchberg", "bertrange", "mamer", "windhof", "betzdorf", "strassen",
+        "belgique", "belgium", "bruxelles", "brussels", "liège", "liege", "namur", "louvain", "leuven",
+        "charleroi", "mons", "wavre", "nivelles", "anvers", "antwerp", "gand", "ghent", "wallonie", "flandre",
+        "monaco",
+    )
+    return any(re.search(r'\b' + re.escape(k) + r'\b', s) for k in allowed_fr_abroad)
 
 
 def detect_offer_language(title: str = "", desc: str = "") -> str:
@@ -1084,7 +1135,16 @@ class LinkedInBrowserAgent:
                     continue
 
                 # 4. Filtre EILCO Mobilité Internationale (Interdiction de postuler en France)
-                if exclude_france and (is_france_location(loc) or is_france_location(clean_title)):
+                # Sur LinkedIn FR, les villes françaises n'affichent PAS ", France" (ex: "Bourges", "Châtillon", "Olivet").
+                # Si la carte est clairement en français (F/H, H/F, Stage, Développeur...) sans mention Suisse/Belgique/Luxembourg -> France !
+                is_fr_card_title = bool(
+                    re.search(r"\b(?:f/h|h/f|d[ée]veloppeur|d[ée]veloppeuse|stagiaire|ing[ée]nieur|stage\s+(?:de|en|logiciel|syst[èe]me|architecture|optimisation|d[ée]veloppement|ia|data|pfe))\b", clean_title.lower())
+                )
+                if exclude_france and (
+                    is_france_location(loc)
+                    or is_france_location(clean_title)
+                    or (is_fr_card_title and not is_allowed_francophone_abroad(f"{loc} {clean_title}"))
+                ):
                     print(f"   🚫 [Filtre EILCO] Offre en France écartée : {clean_title} ({loc})")
                     continue
 

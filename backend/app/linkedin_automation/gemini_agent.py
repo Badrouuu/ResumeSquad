@@ -307,6 +307,8 @@ class GeminiCoverLetterGenerator:
         applicant_count: Optional[int] = None,
         posted_age_hours: Optional[float] = None,
         previous_companies: Optional[List[str]] = None,
+        job_location: str = "",
+        exclude_france: bool = True,
     ) -> Dict[str, Any]:
         """
         Exécute le pipeline strict Two-Stage en un seul appel Gemini JSON :
@@ -345,6 +347,16 @@ class GeminiCoverLetterGenerator:
         app_count_str = str(applicant_count) if applicant_count is not None else "unknown"
         age_str = f"{posted_age_hours:.1f}" if posted_age_hours is not None else "unknown"
 
+        france_rule_text = (
+            "0. Located in France (MANDATORY EILCO RULE): Immediately REJECT any internship physically located in France "
+            "(ANY French city, suburb, or town — e.g., Paris, Châtillon, Le Plessis-Robinson, Bourges, Olivet, Nancy, "
+            "Aix-en-Provence, Vélizy, Saclay, Lyon, Toulouse, Lille, Nantes, Grenoble, etc., EVEN IF the word 'France' is "
+            "omitted from job_location). Only roles located OUTSIDE France (Switzerland, Luxembourg, Belgium, Germany, "
+            "Netherlands, Nordics, UK, Spain, Greece, Finland, Italy, Ireland, Austria, Poland, Portugal, Remote EU outside France) may PASS.\n"
+            if exclude_france
+            else ""
+        )
+
         prompt = f"""You are an autonomous Technical Recruiter & AI Application Agent acting on behalf of Badroudine Bacar, a final-year Computer Science & Artificial Intelligence engineering student (ING3 / MSc equivalent, graduating 2027) at EILCO (France).
 
 Your mission is to execute a strict two-stage pipeline for this scraped job listing:
@@ -355,7 +367,7 @@ STAGE 2: STATELESS TAILORED CV GENERATION (Only if Stage 1 = PASS)
 STAGE 1: STRICT GATEKEEPER FILTER (EVALUATE BEFORE ANY APPLICATION)
 ====================================================================
 Immediately REJECT ("decision": "REJECT") if the job listing triggers ANY of these red flags:
-1. Unpaid / Exploitative Terms: Any mention of "unpaid", "no financial compensation", "volunteer", "expenses only", or multi-month unpaid part-time pre-periods (e.g., Gaddr-style arrangements). A 5-6 month full-time Master's internship MUST be paid.
+{france_rule_text}1. Unpaid / Exploitative Terms: Any mention of "unpaid", "no financial compensation", "volunteer", "expenses only", or multi-month unpaid part-time pre-periods (e.g., Gaddr-style arrangements). A 5-6 month full-time Master's internship MUST be paid.
 2. Paid Placement Agencies / Talent Brokers: Any study-abroad or internship agency charging candidate fees or packages (e.g., "placement support programme", "Basic Package", "All-Inclusive Package", Bali Interns) or not hiring directly for its own engineering team.
 3. Incompatible Duration or Start Date (BE FLEXIBLE ON STARTUPS):
    - ONLY reject duration if it is STRICTLY fixed under 4 months with NO possibility of 5-6 months (e.g., fixed 10-12 week summer-only program) OR strictly 12+ months fixed graduate traineeship.
@@ -395,6 +407,7 @@ FORMATTING CONSTRAINTS:
 CURRENT JOB LISTING:
 - company_name: {company}
 - job_title: {job_title}
+- job_location: {job_location or "unknown"}
 - is_easy_apply: {str(is_easy_apply).lower()}
 - applicant_count: {app_count_str}
 - posted_age_hours: {age_str}
