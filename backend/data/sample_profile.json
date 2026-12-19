@@ -47,6 +47,30 @@
   ],
   "projects": [
     {
+      "name": "PhaseGuard / VoxSync-Forensics — Multimodal Audio-Video Deepfake Forensics",
+      "role": "AI & Deep Learning Engineer",
+      "period": "2026",
+      "link": "https://github.com/Badrouuu/PhaseGuard",
+      "description": "Multimodal audio-video deepfake forensics system with cross-attention fusion, ONNX INT8 quantization, Grad-CAM XAI, MLflow, Dockerized FastAPI, and React/Vite dashboard.",
+      "highlights": [
+        "Built a multimodal deepfake detection system fusing WavLM-base+ audio and ResNet-18/BiGRU MediaPipe lip-ROI encoders via 4-head Bidirectional Cross-Attention, achieving 6.37% EER / 0.9842 AUC on speaker-disjoint LAV-DF (and 0.9850 AUC under H.264 CRF 32 + AAC compression).",
+        "Quantized inference to ONNX Runtime INT8 (-60% model size to 163 MB, -75% CPU P95 latency; 88.7 ms P95 GPU) with Grad-CAM & Mel-spectrogram XAI, MLflow tracking, Dockerized FastAPI (REST/WebSocket), and a React/Vite dashboard."
+      ],
+      "technologies": ["Python", "PyTorch", "ONNX Runtime", "WavLM", "ResNet-18", "MediaPipe", "Grad-CAM", "MLflow", "FastAPI", "Docker", "React", "Pytest"]
+    },
+    {
+      "name": "End-to-End MLOps Churn Prediction Pipeline",
+      "role": "MLOps & ML Engineer",
+      "period": "2026",
+      "link": "https://github.com/Badrouuu/mlops-churn-project",
+      "description": "Reproducible MLOps training, drift monitoring, and containerized serving pipeline.",
+      "highlights": [
+        "Built a reproducible Scikit-learn training pipeline with DVC dataset versioning, MLflow experiment tracking, and Evidently AI data-drift monitoring.",
+        "Containerized a FastAPI/Uvicorn inference API in Docker with Pydantic v2 schema validation and automated Pytest/HTTPX CI tests via GitHub Actions."
+      ],
+      "technologies": ["Python", "Scikit-learn", "MLflow", "DVC", "Evidently AI", "FastAPI", "Docker", "Pytest", "GitHub Actions"]
+    },
+    {
       "name": "Antigravity — Autonomous LLM & RAG Pipeline",
       "role": "Lead AI Engineer",
       "period": "2026",
@@ -97,17 +121,24 @@
     "languages": ["Python", "C#", "TypeScript", "SQL", "PHP"],
     "machine_learning_ai": [
       "PyTorch",
+      "ONNX Runtime (INT8/FP32)",
       "TensorFlow Lite",
-      "Hugging Face",
+      "Hugging Face (WavLM)",
+      "Scikit-learn",
+      "Computer Vision (MediaPipe, Grad-CAM XAI, Google ML Kit OCR)",
       "RAG Pipelines",
       "Word2Vec / Gensim",
-      "Google ML Kit (OCR)",
       "LLM Orchestration"
     ],
     "backend_cloud_devops": [
       "FastAPI",
       ".NET Core",
+      "Next.js / React",
       "Docker",
+      "MLflow",
+      "DVC",
+      "Evidently AI",
+      "Pytest",
       "GCP (Firestore, Cloud Functions)",
       "Supabase",
       "Git",

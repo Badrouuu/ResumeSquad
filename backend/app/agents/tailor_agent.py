@@ -31,7 +31,13 @@ Ton rôle est de cibler le CV de Badroudine Bacar pour maximiser son score ATS e
    - Typographie : Assure-toi que "AI" s'écrit avec un I majuscule, JAMAIS "Al" (A majuscule + l minuscule).
 
 4. POOL DE PROJETS VÉRIFIÉS (CHOISIR STRICTEMENT LES 3 PLUS PERTINENTS POUR L'OFFRE) :
-   - Projet 1 (Rôles AI / LLM / NLP) : Antigravity — Autonomous LLM & RAG Pipeline
+   - Projet 1 (Rôles AI / Deep Learning / Computer Vision / Multimodal / Research) : PhaseGuard / VoxSync-Forensics — Multimodal Deepfake Forensics
+     * Built a multimodal deepfake detection system fusing WavLM-base+ audio and ResNet-18/BiGRU MediaPipe lip-ROI encoders via 4-head Bidirectional Cross-Attention, achieving 6.37% EER / 0.9842 AUC on speaker-disjoint LAV-DF (0.9850 AUC under H.264 CRF 32 + AAC compression).
+     * Quantized inference to ONNX Runtime INT8 (-60% model size to 163 MB, -75% CPU P95 latency; 88.7 ms P95 GPU) with Grad-CAM & Mel-spectrogram XAI, MLflow tracking, Dockerized FastAPI (REST/WebSocket), and React/Vite dashboard.
+   - Projet 2 (Rôles MLOps / ML Engineer / Cloud / Data) : End-to-End MLOps Churn Prediction Pipeline
+     * Built a reproducible Scikit-learn training pipeline with DVC dataset versioning, MLflow experiment tracking, and Evidently AI data-drift monitoring.
+     * Containerized a FastAPI/Uvicorn inference API in Docker with Pydantic v2 validation and automated Pytest/HTTPX CI tests via GitHub Actions.
+   - Projet 3 (Rôles AI / LLM / NLP / Agents) : Antigravity — Autonomous LLM & RAG Pipeline
      * Engineered an automated job-matching and document-generation pipeline using Google Gemini API, structured JSON schemas, and few-shot prompting to enforce 100% LaTeX compilation compliance without hallucinations.
      * Built automated validation and context-extraction layers to parse unstructured job descriptions and align candidate profiles against target technical requirements.
    - Projet 2 (Rôles AI / Backend / Full-Stack) : VectorWord / Guess-What — Semantic Search Engine

@@ -56,7 +56,7 @@ Actuellement en dernière année de cycle ingénieur à l'EILCO (spécialisation
 
 Vos défis technologiques et vos projets au cœur de l'intelligence artificielle appliquée répondent précisément à mes aspirations techniques. Concevoir des systèmes d'IA robustes, capables de traiter des flux de données complexes avec une latence maîtrisée, constitue le cœur de mes travaux récents.
 
-Sur le plan technique, mes réalisations répondent directement à vos exigences. Dans le cadre du projet VectorWord, j'ai déployé un moteur sémantique sous FastAPI et Docker capable de calculer en temps réel des similarités cosinus sur des espaces vectoriels multilingues (Gensim, NumPy) avec un temps de réponse moyen inférieur à 40 ms. De plus, j'ai développé un pipeline RAG combinant Few-Shot Prompting et validation stricte (Pydantic), permettant d'atteindre un taux de conformité structurée de 100 % et de faire chuter le taux d'hallucination à moins de 2 %. Cette expérience concrète en traitement du langage naturel et en architecture logicielle me permettra d'être immédiatement opérationnel.
+Sur le plan technique, mes réalisations répondent directement à vos exigences. Avec PhaseGuard (VoxSync-Forensics), j'ai conçu un système multimodal audio-vidéo (WavLM-base+, ResNet-18 + BiGRU et Cross-Attention bidirectionnelle) atteignant 6,37 % d'EER / 0,9842 d'AUC sur LAV-DF en split speaker-disjoint, quantifié en ONNX INT8 (-60 % de taille, -75 % de latence P95 CPU) et déployé sous FastAPI, Docker et MLflow avec explicabilité Grad-CAM. En parallèle, j'ai développé un pipeline MLOps complet (DVC, MLflow, Evidently AI) ainsi que le pipeline RAG/LLM Antigravity sous schémas JSON stricts. Cette expérience concrète en Deep Learning, vision par ordinateur et industrialisation me permettra d'être opérationnel dès le premier jour.
 
 Doté d'une solide formation mathématique acquise en CPGE et certifié au niveau C1 en anglais professionnel (TOEIC 905/990), je suis parfaitement préparé pour collaborer au sein d'équipes techniques pluridisciplinaires et internationales.
 
@@ -83,7 +83,7 @@ Currently in my final year of computer engineering at EILCO specializing in Arti
 
 Your pioneering technological focus and innovative initiatives in computational AI strongly resonate with my engineering goals. Building robust AI systems and scalable architectures capable of processing complex data streams with high reliability has been the central theme of my recent projects.
 
-On the technical side, my achievements directly align with your requirements. With VectorWord, I built a containerized semantic engine with FastAPI and Docker that computes real-time cosine similarities on multilingual vector spaces (Gensim, NumPy) with sub-40ms latency. Furthermore, I engineered an agentic RAG pipeline combining Few-Shot Prompting and strict schema validation, achieving 100% structured compliance and reducing hallucination rates to under 2%. This hands-on experience in NLP workflows and backend integration enables me to contribute to your engineering sprints from day one.
+On the technical side, my achievements directly align with your requirements. With PhaseGuard (VoxSync-Forensics), I engineered a multimodal audio-video deepfake forensics system combining WavLM-base+, ResNet-18/BiGRU lip-ROI encoders, and 4-head Bidirectional Cross-Attention, reaching 6.37% EER and 0.9842 AUC on speaker-disjoint LAV-DF (and 0.9850 AUC under H.264/AAC compression), quantized to ONNX Runtime INT8 (-60% model size, -75% CPU P95 latency) and deployed via Dockerized FastAPI, MLflow, and Grad-CAM XAI. I also built an end-to-end MLOps pipeline (DVC, MLflow, Evidently AI) and the Antigravity LLM/RAG orchestration platform. This hands-on experience in deep learning, computer vision, and production ML enables me to contribute to your engineering sprints from day one.
 
 Backed by the mathematical rigor of my preparatory training and fully certified at the CEFR C1 level in professional English (TOEIC 905/990), I thrive in international, collaborative environments solving complex engineering challenges.
 
@@ -214,58 +214,60 @@ export default function Home() {
   const [coverageRate, setCoverageRate] = useState(90.0);
 
   const DEFAULT_CV_FR = {
-    tailoredTitle: "Ingénieur IA & Machine Learning — Stage PFE",
+    tailoredTitle: "Ingénieur IA, Deep Learning & MLOps — Stage PFE",
     tailoredSummary:
-      "Élève-ingénieur en dernière année à l'EILCO (spécialité IA), doté d'une certification TOEIC 905/990 (Niveau C1). Spécialisé en Machine Learning, NLP et Deep Learning, avec une expérience concrète dans la conception de pipelines RAG, d'agents LLM et de calculs d'espaces vectoriels sémantiques (Word2Vec). Maîtrise du développement d'APIs sous FastAPI et de leur conteneurisation Docker. Disponible dès mars 2027 pour un stage de fin d'études (PFE) de 6 mois.",
+      "Élève-ingénieur en dernière année à l'EILCO (spécialité IA, issu de CPGE TSI), certifié TOEIC 905/990 (C1). Expérience concrète en Deep Learning multimodal (PyTorch, ONNX INT8, Grad-CAM), pipelines MLOps (MLflow, DVC, Evidently AI) et systèmes LLM/RAG sous FastAPI et Docker. Disponible dès mars 2027 pour un stage PFE de 6 mois à l'étranger.",
     coverLetter: DEFAULT_COVER_LETTER_FR,
     projectBullets: [
+      {
+        project: "PhaseGuard / VoxSync-Forensics — Multimodal Deepfake Forensics",
+        bullets: [
+          "Conception d'un système forensique multimodal (audio WavLM-base+ et visuel ResNet-18/BiGRU + MediaPipe ROI labiale) fusionné par Cross-Attention bidirectionnelle à 4 têtes : EER 6,37 % / AUC 0,9842 sur LAV-DF speaker-disjoint (AUC 0,9850 sous compression H.264 CRF 32 + AAC).",
+          "Quantification ONNX Runtime INT8 (-60 % taille modèle à 163 Mo, -75 % latence P95 CPU ; 88,7 ms P95 GPU) avec explicabilité Grad-CAM & spectrogramme Mel, suivi MLflow, API FastAPI Dockerisée (REST/WebSocket) et dashboard React/Vite."
+        ]
+      },
+      {
+        project: "End-to-End MLOps Churn Prediction Pipeline",
+        bullets: [
+          "Conception d'un pipeline ML reproductible (Scikit-learn) avec versionnement des données sous DVC, suivi d'expériences MLflow et monitoring du data drift via Evidently AI.",
+          "Conteneurisation Docker d'une API d'inférence FastAPI/Uvicorn avec validation Pydantic v2 et tests automatisés Pytest/HTTPX sous GitHub Actions CI/CD."
+        ]
+      },
       {
         project: "Antigravity — Autonomous LLM & RAG Pipeline",
         bullets: [
           "Conception d'un pipeline automatisé de matching d'offres et de génération de documents sous Google Gemini API, schémas JSON stricts et Few-Shot Prompting, assurant 100% de compilation LaTeX sans hallucination.",
-          "Développement de couches de validation et d'extraction de contexte pour analyser les descriptions de postes et aligner le profil candidat sur les exigences techniques ciblées."
-        ]
-      },
-      {
-        project: "VectorWord / Guess-What — Semantic Search Engine",
-        bullets: [
-          "Architecture d'un backend d'inférence FastAPI calculant la similarité cosinus sur des espaces vectoriels Word2Vec multilingues avec mise en cache mémoire des modèles.",
-          "Conteneurisation et déploiement de l'application sous Docker, Railway, Next.js 15 et Supabase pour la synchronisation temps réel de l'état."
-        ]
-      },
-      {
-        project: "EILCO Project Management & Scheduling Platform (PIC)",
-        bullets: [
-          "Modélisation du schéma de base de données relationnelle SQL et du pipeline d'ingestion pour traiter les archives Excel et automatiser la planification des soutenances et l'export des notes."
+          "Développement d'un agent navigateur Playwright, synchronisation Supabase temps réel et dashboard Next.js/TypeScript déployé sur Vercel."
         ]
       }
     ]
   };
 
   const DEFAULT_CV_EN = {
-    tailoredTitle: "AI & Machine Learning Engineer Intern (PFE)",
+    tailoredTitle: "AI, Deep Learning & MLOps Engineer Intern (PFE)",
     tailoredSummary:
-      "Final-year engineering student (Bac+5) at EILCO specializing in Artificial Intelligence, Deep Learning, and Computer Vision. Experienced in building production-ready AI systems using Python, FastAPI, Docker, and MLOps pipelines. Proficient in English (TOEIC 905/990, C1), seeking a 6-month international internship starting March 2027 to drive impactful AI solutions.",
+      "Final-year MSc Computer Engineering student at EILCO specializing in Artificial Intelligence (CPGE TSI background, TOEIC 905/990 C1). Hands-on experience building multimodal PyTorch/ONNX models, reproducible MLOps pipelines (MLflow, DVC, Evidently AI), LLM/RAG systems, and Dockerized FastAPI backends. EU citizen available March 2027 for a 6-month internship.",
     coverLetter: DEFAULT_COVER_LETTER_EN,
     projectBullets: [
+      {
+        project: "PhaseGuard / VoxSync-Forensics — Multimodal Deepfake Forensics",
+        bullets: [
+          "Built a multimodal deepfake detection system fusing WavLM-base+ audio and ResNet-18/BiGRU MediaPipe lip-ROI encoders via 4-head Bidirectional Cross-Attention, achieving 6.37% EER / 0.9842 AUC on speaker-disjoint LAV-DF (and 0.9850 AUC under H.264 CRF 32 + AAC compression).",
+          "Quantized inference to ONNX Runtime INT8 (-60% model size to 163 MB, -75% CPU P95 latency; 88.7 ms P95 on GPU) with Grad-CAM & Mel-spectrogram XAI overlays, MLflow tracking, Dockerized FastAPI (REST/WebSocket), and a React/Vite dashboard."
+        ]
+      },
+      {
+        project: "End-to-End MLOps Churn Prediction Pipeline",
+        bullets: [
+          "Built a reproducible Scikit-learn training pipeline with DVC dataset versioning, MLflow experiment tracking, and Evidently AI data-drift monitoring.",
+          "Containerized a FastAPI/Uvicorn inference API in Docker with Pydantic v2 validation and automated Pytest/HTTPX CI tests via GitHub Actions."
+        ]
+      },
       {
         project: "Antigravity — Autonomous LLM & RAG Pipeline",
         bullets: [
           "Engineered an automated job-matching and document-generation pipeline using Google Gemini API, structured JSON schemas, and few-shot prompting to enforce 100% LaTeX compilation compliance without hallucinations.",
-          "Built automated validation and context-extraction layers to parse unstructured job descriptions and align candidate profiles against target technical requirements."
-        ]
-      },
-      {
-        project: "VectorWord / Guess-What — Semantic Search Engine",
-        bullets: [
-          "Architected a FastAPI inference backend computing cosine similarity across multilingual Word2Vec vector spaces with in-memory model caching.",
-          "Containerized and deployed the full-stack application using Docker, Railway, Next.js 15, and Supabase for real-time state synchronization."
-        ]
-      },
-      {
-        project: "EILCO Project Management & Scheduling Platform (PIC)",
-        bullets: [
-          "Designed the relational SQL database schema and backend ingestion pipeline to parse legacy Excel academic records and automate defense scheduling and grade exports."
+          "Built a Playwright browser automation worker, real-time Supabase PostgreSQL sync, and a Next.js/TypeScript web dashboard deployed on Vercel."
         ]
       }
     ]
@@ -1145,14 +1147,14 @@ Profil requis :
       ? `\\section{Technical Skills}
 \\begin{itemize}[leftmargin=1.2em, itemsep=0.5pt, topsep=1pt, parsep=0pt, partopsep=0pt]
     \\item \\textbf{Languages:} Python, C\\#, TypeScript, SQL, PHP
-    \\item \\textbf{AI \\& Machine Learning:} PyTorch, TensorFlow Lite, Hugging Face, RAG Pipelines, Word2Vec / Gensim, Google ML Kit (OCR), LLM Orchestration
-    \\item \\textbf{Backend, Cloud \\& DevOps:} FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2
+    \\item \\textbf{AI \\& Machine Learning:} PyTorch, ONNX Runtime (INT8/FP32), TensorFlow Lite, Hugging Face (WavLM), Scikit-learn, Computer Vision (MediaPipe, Grad-CAM XAI, ML Kit OCR), RAG Pipelines, Word2Vec / Gensim, LLM Orchestration
+    \\item \\textbf{Backend, MLOps \\& Cloud:} FastAPI, .NET Core, Next.js / React, Docker, MLflow, DVC, Evidently AI, Pytest, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2
 \\end{itemize}`
       : `\\section{Compétences Techniques}
 \\begin{itemize}[leftmargin=1.2em, itemsep=0.5pt, topsep=1pt, parsep=0pt, partopsep=0pt]
     \\item \\textbf{Langages :} Python, C\\#, TypeScript, SQL, PHP
-    \\item \\textbf{IA \\& Machine Learning :} PyTorch, TensorFlow Lite, Hugging Face, Pipelines RAG, Word2Vec / Gensim, Google ML Kit (OCR), Orchestration LLM
-    \\item \\textbf{Backend, Cloud \\& DevOps :} FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2
+    \\item \\textbf{IA \\& Machine Learning :} PyTorch, ONNX Runtime (INT8/FP32), TensorFlow Lite, Hugging Face (WavLM), Scikit-learn, Vision par Ordinateur (MediaPipe, Grad-CAM XAI, ML Kit OCR), Pipelines RAG, Word2Vec / Gensim, Orchestration LLM
+    \\item \\textbf{Backend, MLOps \\& Cloud :} FastAPI, .NET Core, Next.js / React, Docker, MLflow, DVC, Evidently AI, Pytest, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2
 \\end{itemize}`;
 
     const educationSection = isEn
@@ -2770,7 +2772,7 @@ ${formattedParagraphs}
                   <div className="p-4 rounded-xl bg-[#09090b] border border-[#27272a] space-y-1.5">
                     <div className="font-bold text-white text-sm">Angle d&apos;attaque éditorial :</div>
                     <p className="text-[#a1a1aa] leading-relaxed">
-                      Se positionner comme un élève-ingénieur en IA hautement opérationnel, combinant une formation rigoureuse en CPGE et dernière année d&apos;école d&apos;ingénieurs avec des réalisations concrètes et autonomes (VectorWord, Pipeline RAG). Mettre en avant la parfaite adéquation entre la stack technique recherchée (Python, PyTorch, FastAPI, Docker, NLP, RAG, LLM) et les projets récents.
+                      Se positionner comme un élève-ingénieur en IA opérationnel, combinant la rigueur CPGE TSI / EILCO avec des systèmes déployés et benchmarkés (PhaseGuard multimodal EER 6,37 % / ONNX INT8, pipeline MLOps DVC/MLflow/Evidently AI, agent RAG/LLM Antigravity). Mettre en avant la maîtrise de bout en bout : PyTorch, ONNX, MLflow, FastAPI, Docker, TypeScript/Next.js.
                     </p>
                   </div>
 
@@ -2779,7 +2781,7 @@ ${formattedParagraphs}
                       Mots-clés ATS intégrés dans le profil :
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      {["Stage PFE", "Machine Learning Engineer", "NLP", "PyTorch", "FastAPI", "Docker", "Transformers", "RAG", "LLM", "Word2Vec", "Gensim", "NumPy"].map((kw, i) => (
+                      {["Stage PFE", "PyTorch", "ONNX INT8", "Multimodal AI", "Grad-CAM XAI", "MLflow", "DVC", "FastAPI", "Docker", "RAG / LLM", "Next.js", "Pytest CI/CD"].map((kw, i) => (
                         <span
                           key={i}
                           className="px-2.5 py-1 rounded-lg bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 text-[11px] font-medium"
@@ -4548,11 +4550,11 @@ ${formattedParagraphs}
             </div>
             <div>
               <span className="font-semibold text-gray-900">{effectiveIsEn ? "AI & Machine Learning: " : "IA & Machine Learning : "}</span>
-              <span>PyTorch, TensorFlow Lite, Hugging Face, RAG Pipelines, Word2Vec / Gensim, Google ML Kit (OCR), LLM Orchestration</span>
+              <span>PyTorch, ONNX Runtime (INT8/FP32), TensorFlow Lite, Hugging Face (WavLM), Scikit-learn, Computer Vision (MediaPipe, Grad-CAM XAI, ML Kit OCR), RAG Pipelines, Word2Vec / Gensim, LLM Orchestration</span>
             </div>
             <div>
-              <span className="font-semibold text-gray-900">{effectiveIsEn ? "Backend, Cloud & DevOps: " : "Backend, Cloud & DevOps : "}</span>
-              <span>FastAPI, .NET Core, Docker, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2</span>
+              <span className="font-semibold text-gray-900">{effectiveIsEn ? "Backend, MLOps & Cloud: " : "Backend, MLOps & Cloud : "}</span>
+              <span>FastAPI, .NET Core, Next.js / React, Docker, MLflow, DVC, Evidently AI, Pytest, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2</span>
             </div>
           </div>
         </div>

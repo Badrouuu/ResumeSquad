@@ -389,14 +389,15 @@ CANDIDATE GROUND TRUTH (DO NOT HALLUCINATE FACTS):
 - Full Name: Badroudine Bacar
 - Education: Master of Science in Computer Engineering - Major in Artificial Intelligence (2024-2027), EILCO Graduate School of Engineering, Calais, France | Preparatory Classes CPGE TSI (2022-2024), Lycee Antonin Artaud, Marseille, France.
 - Languages: French (Native), English (C1 - TOEIC 905/990).
-- Core Technical Stack: Python, C#, TypeScript, SQL, PHP | PyTorch, TensorFlow Lite, Hugging Face, Scikit-learn, RAG Pipelines, Word2Vec / Gensim, Google ML Kit (OCR), LLM Orchestration | MLflow, DVC, Evidently AI, FastAPI, .NET Core, Docker, Pytest, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2.
+- Core Technical Stack: Python, C#, TypeScript, SQL, PHP | PyTorch, ONNX Runtime (INT8/FP32), TensorFlow Lite, Hugging Face (WavLM), Scikit-learn, Computer Vision (MediaPipe, Grad-CAM XAI, Google ML Kit OCR), RAG Pipelines, Word2Vec / Gensim, LLM Orchestration | MLflow, DVC, Evidently AI, FastAPI, .NET Core, Next.js / React, Docker, Pytest, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2.
 - Verified Experience & Projects:
   1. Founder & Lead Software Developer (Jun 2026 - Sep 2026) at Etiquette Jaune (Entrepreneurial Internship PEPITE): On-device Computer Vision OCR (Google ML Kit) + serverless TypeScript / Cloud Functions / Firestore backend.
-  2. Antigravity: Autonomous LLM & RAG pipeline using Google Gemini API, structured JSON schemas, and few-shot prompting.
-  3. End-to-End MLOps Churn Prediction Pipeline: Reproducible Scikit-learn training & versioning with DVC and MLflow, containerized FastAPI/Uvicorn REST serving (Docker), Evidently AI data-drift monitoring, and Pytest/GitHub Actions CI/CD.
-  4. VectorWord / Guess-What: FastAPI semantic search backend computing cosine similarity across multilingual Word2Vec embeddings + Docker, Next.js 15, Supabase.
-  5. EILCO Project Management Platform (PIC): Relational SQL database design and backend ingestion pipeline for automated academic scheduling.
-  6. Draw1: C# / .NET Core / Entity Framework Core / SQLite REST API with Swagger and Angular frontend.
+  2. PhaseGuard / VoxSync-Forensics (github.com/Badrouuu/PhaseGuard): Multimodal Audio-Video Deepfake Forensics fusing WavLM-base+ audio and ResNet-18/BiGRU MediaPipe lip-ROI encoders via 4-head Bidirectional Cross-Attention (6.37% EER / 0.9842 AUC on speaker-disjoint LAV-DF; 0.9850 AUC under H.264/AAC compression), ONNX Runtime INT8 quantization (-60% model size, -75% CPU P95 latency; 88.7 ms P95 GPU), Grad-CAM & Mel-spectrogram XAI, MLflow, Dockerized FastAPI (REST/WebSocket), React/Vite dashboard.
+  3. End-to-End MLOps Churn Prediction Pipeline (github.com/Badrouuu/mlops-churn-project): Reproducible Scikit-learn training & versioning with DVC and MLflow, containerized FastAPI/Uvicorn REST serving (Docker), Evidently AI data-drift monitoring, and Pytest/GitHub Actions CI/CD.
+  4. Antigravity / ResumeSquad (github.com/Badrouuu/ResumeSquad): Autonomous LLM & RAG pipeline using Google Gemini API, Playwright automation, structured JSON schemas, Supabase, and Next.js/TypeScript.
+  5. VectorWord / Guess-What (github.com/Badrouuu/Guess-What): FastAPI semantic search backend computing cosine similarity across multilingual Word2Vec embeddings + Docker, Next.js 15, Supabase.
+  6. EILCO Project Management Platform (PIC): Relational SQL database design and backend ingestion pipeline for automated academic scheduling.
+  7. Draw1: C# / .NET Core / Entity Framework Core / SQLite REST API with Swagger and Angular frontend.
 
 FORMATTING CONSTRAINTS:
 - {lang_instruction}
@@ -423,7 +424,7 @@ OUTPUT STRICTLY VALID JSON:
   "target_role_subtitle": "Role title ONLY (no candidate name)",
   "professional_summary": "Tailored 2-3 sentence summary mentioning {company} accurately, no em-dashes",
   "highlighted_skills_order": ["ordered list of matching skills from candidate stack"],
-  "topProjectNames": ["Antigravity", "VectorWord", "EILCO PIC"],
+  "topProjectNames": ["PhaseGuard", "End-to-End MLOps", "Antigravity"],
   "custom_application_answers": {{
     "availability": "Available full-time starting March 2027 for a 6-month end-of-studies internship (Master's thesis / PFE).",
     "visa_status": "French / EU citizen - full right to work across the EU/EEA without visa sponsorship."
@@ -560,11 +561,12 @@ Mots BANNIS : "Accomplished", "measured by", "significantly", "robust", "leverag
 {lang_rule}
 
 POOL DE PROJETS VÉRIFIÉS (utilise uniquement ces noms exacts) :
-1. "Antigravity — Autonomous LLM & RAG Pipeline" (2026 | Lead AI Engineer | Python, FastAPI, Google Gemini API, Pydantic v2, LaTeX, Docker)
+1. "PhaseGuard / VoxSync-Forensics — Multimodal Deepfake Forensics" (2026 | AI & Deep Learning Engineer | PyTorch, WavLM, ResNet-18, BiGRU, Cross-Attention, MediaPipe, Grad-CAM XAI, ONNX INT8, MLflow, FastAPI, Docker, React/Vite)
 2. "End-to-End MLOps Churn Prediction Pipeline" (2026 | MLOps & ML Engineer | Python, Scikit-learn, MLflow, DVC, Evidently AI, FastAPI, Docker, Pytest, GitHub Actions)
-3. "VectorWord / Guess-What — Semantic Search Engine" (2026 | Full-Stack & ML Engineer | Python, FastAPI, Gensim Word2Vec, NumPy, Docker, Supabase, Next.js 15, TypeScript)
-4. "EILCO Project Management & Scheduling Platform (PIC)" (2026 | Backend & Database Engineer | SQL, Python, FastAPI, Pandas, PostgreSQL)
-5. "Draw1 — Full-Stack Card Game Simulator" (2025 - 2026 | Software Engineer | C#, .NET Core, Entity Framework Core, SQLite, Angular, Godot)
+3. "Antigravity — Autonomous LLM & RAG Pipeline" (2026 | Lead AI Engineer | Python, FastAPI, Google Gemini API, Pydantic v2, Playwright, Next.js, Supabase, Docker)
+4. "VectorWord / Guess-What — Semantic Search Engine" (2026 | Full-Stack & ML Engineer | Python, FastAPI, Gensim Word2Vec, NumPy, Docker, Supabase, Next.js 15, TypeScript)
+5. "EILCO Project Management & Scheduling Platform (PIC)" (2026 | Backend & Database Engineer | SQL, Python, FastAPI, Pandas, PostgreSQL)
+6. "Draw1 — Full-Stack Card Game Simulator" (2025 - 2026 | Software Engineer | C#, .NET Core, Entity Framework Core, SQLite, Angular, Godot)
 
 OFFRE CIBLE :
 Entreprise : {company}
@@ -645,6 +647,16 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
             )
             all_projects = [
                 {
+                    "name": "PhaseGuard / VoxSync-Forensics — Détection Multimodale de Deepfakes",
+                    "role": "AI & Deep Learning Engineer",
+                    "period": "2026",
+                    "bullets": [
+                        "Conception d'une fusion cross-modale (audio WavLM-base+ et visuel ResNet-18/BiGRU + MediaPipe ROI labiale) par Cross-Attention bidirectionnelle : EER 6,37 % / AUC 0,9842 sur LAV-DF speaker-disjoint (AUC 0,9850 sous compression H.264/AAC).",
+                        "Quantification ONNX Runtime INT8 (-60 % taille modèle à 163 Mo, -75 % latence P95 CPU ; 88,7 ms P95 GPU) avec Grad-CAM XAI, MLflow, API FastAPI Dockerisée (REST/WebSocket) et dashboard React/Vite.",
+                    ],
+                    "tech": "PyTorch, ONNX INT8, WavLM, ResNet-18, MediaPipe, Grad-CAM, MLflow, FastAPI, Docker, React",
+                },
+                {
                     "name": "Antigravity — Pipeline Autonome LLM & RAG",
                     "role": "Lead AI Engineer",
                     "period": "2026",
@@ -711,6 +723,16 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
             )
             all_projects = [
                 {
+                    "name": "PhaseGuard / VoxSync-Forensics — Multimodal Deepfake Forensics",
+                    "role": "AI & Deep Learning Engineer",
+                    "period": "2026",
+                    "bullets": [
+                        "Built a multimodal deepfake detection system fusing WavLM-base+ audio and ResNet-18/BiGRU MediaPipe lip-ROI encoders via 4-head Bidirectional Cross-Attention: 6.37% EER / 0.9842 AUC on speaker-disjoint LAV-DF (0.9850 AUC under H.264/AAC compression).",
+                        "Quantized inference to ONNX Runtime INT8 (-60% model size to 163 MB, -75% CPU P95 latency; 88.7 ms P95 GPU) with Grad-CAM & Mel-spectrogram XAI, MLflow tracking, Dockerized FastAPI (REST/WebSocket), and React/Vite dashboard.",
+                    ],
+                    "tech": "PyTorch, ONNX INT8, WavLM, ResNet-18, MediaPipe, Grad-CAM, MLflow, FastAPI, Docker, React",
+                },
+                {
                     "name": "Antigravity — Autonomous LLM & RAG Pipeline",
                     "role": "Lead AI Engineer",
                     "period": "2026",
@@ -760,18 +782,21 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
                 },
             ]
 
-        is_mlops = any(k in desc_lower for k in ("mlops", "mlflow", "devops", "cloud", "docker", "drift", "monitoring", "production ml", "deployment"))
-        if is_mlops:
-            selected = [all_projects[4], all_projects[0], all_projects[1]]
+        is_mlops = any(k in desc_lower for k in ("mlops", "mlflow", "devops", "cloud", "docker", "drift", "monitoring", "production ml", "deployment", "onnx", "quantization"))
+        if is_vision:
+            selected = [all_projects[0], all_projects[5], all_projects[1]]
+            skills_prio = ["ai", "backend", "languages"]
+        elif is_mlops:
+            selected = [all_projects[0], all_projects[5], all_projects[1]]
             skills_prio = ["backend", "ai", "languages"]
         elif is_se:
-            selected = [all_projects[1], all_projects[3], all_projects[4]]
+            selected = [all_projects[2], all_projects[4], all_projects[0]]
             skills_prio = ["backend", "languages", "ai"]
         elif is_data:
-            selected = [all_projects[4], all_projects[2], all_projects[1]]
+            selected = [all_projects[5], all_projects[0], all_projects[3]]
             skills_prio = ["languages", "ai", "backend"]
         else:
-            selected = [all_projects[0], all_projects[4], all_projects[1]]
+            selected = [all_projects[0], all_projects[1], all_projects[5]]
             skills_prio = ["ai", "backend", "languages"]
 
         return {
@@ -861,15 +886,16 @@ Renvoie STRICTEMENT un JSON valide avec cette structure exacte :
         elements.append(HRFlowable(width="100%", thickness=0.6, color=line_col, spaceBefore=0, spaceAfter=3))
 
         ai_items = [
-            "PyTorch", "TensorFlow Lite", "Hugging Face", "Computer Vision (OpenCV, ML Kit OCR)",
-            "RAG Pipelines", "LLM Orchestration", "Word2Vec / Gensim", "Scikit-learn",
+            "PyTorch", "ONNX Runtime (INT8/FP32)", "TensorFlow Lite", "Hugging Face (WavLM)",
+            "Computer Vision (MediaPipe, Grad-CAM XAI, ML Kit OCR)", "Scikit-learn",
+            "RAG Pipelines", "LLM Orchestration", "Word2Vec / Gensim",
         ]
         lang_items = [
             "Python", "C#", "TypeScript", "SQL (PostgreSQL, SQLite)", "PHP", "Dart", "Bash", "Pandas", "NumPy",
         ]
         backend_items = [
-            "FastAPI", ".NET Core", "Docker", "MLflow", "DVC", "Evidently AI",
-            "GCP (Firestore, Cloud Functions)", "Supabase", "Next.js 15", "Pytest", "Git", "CI/CD", "Linux/WSL2",
+            "FastAPI", ".NET Core", "Next.js 15 / React", "Docker", "MLflow", "DVC", "Evidently AI",
+            "GCP (Firestore, Cloud Functions)", "Supabase", "Pytest", "Git", "CI/CD", "Linux/WSL2",
         ]
 
         hl_skills = [str(s).lower().strip() for s in (cv_data.get("highlighted_skills_order") or []) if str(s).strip()]
@@ -1033,7 +1059,7 @@ CONSIGNES STRICTES DE RÉDACTION :
 3. STRUCTURE (Court et compact, 3 à 4 paragraphes) :
    - Objet : précis sur le poste et l'entreprise.
    - Paragraphe 1 : Accroche directe sur le poste et adéquation immédiate avec la stack technique de l'offre.
-   - Paragraphe 2 : Réalisation technique concrète (Antigravity RAG/LLM, VectorWord FastAPI/Docker, ou Étiquette Jaune OCR) en lien direct avec la fiche de poste.
+   - Paragraphe 2 : Réalisation technique concrète (PhaseGuard multimodal PyTorch/ONNX INT8 EER 6.37% / AUC 0.9842, Pipeline MLOps DVC/MLflow/Evidently AI, Antigravity RAG/LLM, VectorWord FastAPI/Docker, ou Étiquette Jaune OCR) en lien direct avec la fiche de poste.
    - Paragraphe 3 : Disponibilité Mars 2027 pour 6 mois, statut Citoyen UE (sans visa), et appel à l'échange technique.
 4. {lang_instruction}
 5. NE METS PAS d'en-tête avec adresses fictives."""

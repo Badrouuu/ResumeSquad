@@ -89,8 +89,8 @@ Ton objectif : Adapter le CV de Badroudine Bacar pour maximiser son score ATS et
 - Expérience Professionnelle (Dates Exactes) : Remplacer les années vagues par les mois exacts : "Jun 2026 – Sep 2026" (ou "Juin 2026 – Sept 2026") pour "Founder & Lead Software Developer (Entrepreneurial Internship PÉPITE) | Étiquette Jaune".
 - Bloc Compétences Techniques ATS (statique, directement après le Résumé Professionnel) :
   * Languages: Python, C#, TypeScript, SQL, PHP
-  * AI & Machine Learning: PyTorch, TensorFlow Lite, Hugging Face, RAG Pipelines, Word2Vec / Gensim, Google ML Kit (OCR), LLM Orchestration
-  * Backend, Cloud & DevOps: FastAPI, .NET Core, Docker, MLflow, DVC, Evidently AI, Pytest, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2
+  * AI & Machine Learning: PyTorch, ONNX Runtime (INT8/FP32), TensorFlow Lite, Hugging Face (WavLM), Scikit-learn, Computer Vision (MediaPipe, Grad-CAM XAI, ML Kit OCR), RAG Pipelines, Word2Vec / Gensim, LLM Orchestration
+  * Backend, Cloud & DevOps: FastAPI, .NET Core, Next.js / React, Docker, MLflow, DVC, Evidently AI, Pytest, GCP (Firestore, Cloud Functions), Supabase, Git, CI/CD, Linux/WSL2
 
 === RÈGLES STRICTES DE GÉNÉRATION LLM (CHAMP D'ACTION RESTREINT) ===
 La personnalisation dynamique par l'IA est STRICTEMENT RESTREINTE À :
@@ -108,7 +108,12 @@ La personnalisation dynamique par l'IA est STRICTEMENT RESTREINTE À :
   N'écris JAMAIS "measured by [metric]" sans un chiffre réel. Si aucun benchmark chiffré n'est fourni, décris le mécanisme technique concret, l'architecture ou la contrainte résolue au lieu d'adjectifs vagues (ex: remplace "achieving low-latency inference" par "serving real-time cosine similarity queries via pre-loaded in-memory Word2Vec embeddings").
 
 === POOL DE PROJETS VÉRIFIÉS (SÉLECTIONNER STRICTEMENT LES TOP 3 ADAPTÉS AU POSTE) ===
-1. "Antigravity — Autonomous LLM & RAG Pipeline" (Pour rôles AI/LLM/NLP) :
+1. "PhaseGuard / VoxSync-Forensics — Multimodal Audio-Video Deepfake Forensics" (Pour rôles AI / Deep Learning / Computer Vision / Multimodal / MLOps / Research) :
+   - EN: "Built a multimodal deepfake detection system fusing WavLM-base+ audio and ResNet-18/BiGRU MediaPipe lip-ROI encoders via 4-head Bidirectional Cross-Attention, achieving 6.37% EER / 0.9842 AUC on speaker-disjoint LAV-DF (and 0.9850 AUC under H.264 CRF 32 + AAC compression)."
+   - EN: "Quantized inference to ONNX Runtime INT8 (-60% model size to 163 MB, -75% CPU P95 latency; 88.7 ms P95 on GPU) with Grad-CAM & Mel-spectrogram XAI overlays, MLflow tracking, Dockerized FastAPI (REST/WebSocket), and a React/Vite dashboard."
+   - FR: "Conception d'un système forensique multimodal (audio WavLM-base+ et visuel ResNet-18/BiGRU + MediaPipe ROI labiale) fusionné par Cross-Attention bidirectionnelle à 4 têtes : EER 6,37 % / AUC 0,9842 sur LAV-DF speaker-disjoint (AUC 0,9850 sous compression H.264 CRF 32 + AAC)."
+   - FR: "Quantification ONNX Runtime INT8 (-60 % taille modèle à 163 Mo, -75 % latence P95 CPU ; 88,7 ms P95 GPU) avec explicabilité Grad-CAM & spectrogramme Mel, suivi MLflow, API FastAPI Dockerisée (REST/WebSocket) et dashboard React/Vite."
+2. "Antigravity — Autonomous LLM & RAG Pipeline" (Pour rôles AI/LLM/NLP/Agents) :
    - EN: "Engineered an automated job-matching and document-generation pipeline using Google Gemini API, structured JSON schemas, and few-shot prompting to enforce 100% LaTeX compilation compliance without hallucinations."
    - EN: "Built automated validation and context-extraction layers to parse unstructured job descriptions and align candidate profiles against target technical requirements."
    - FR: "Conception d'un pipeline automatisé de matching d'offres et de génération de documents sous Google Gemini API, schémas JSON stricts et Few-Shot Prompting, assurant 100% de compilation LaTeX sans hallucination."
@@ -167,7 +172,7 @@ ${jobText.slice(0, 4500)}
 
 === MAIL DIRECT RECRUTEUR / FONDATEUR ("directEmail") ===
 En plus de la lettre formelle, génère un objet "directEmail" prêt à être envoyé par email :
-- Si l'offre vient d'une startup ou demande "no formal cover letter" / "apply directly by email", adopte le ton "startup_builder" : mail court (110-150 mots), direct, humain, de builder à builder, avec liens GitHub concrets (https://github.com/Badrouuu/ResumeSquad, https://github.com/Badrouuu/Guess-What, https://github.com/Badrouuu/mlops-churn-project, https://github.com/Badrouuu/etiquette_jaune). Sinon adopte le ton "corporate" concis (90-130 mots).
+- Si l'offre vient d'une startup ou demande "no formal cover letter" / "apply directly by email", adopte le ton "startup_builder" : mail court (80-120 mots), direct, humain, de builder à builder, avec liens GitHub concrets (https://github.com/Badrouuu/PhaseGuard, https://github.com/Badrouuu/ResumeSquad, https://github.com/Badrouuu/mlops-churn-project, https://github.com/Badrouuu/Guess-What, https://github.com/Badrouuu/etiquette_jaune). Sinon adopte le ton "corporate" concis (80-110 mots).
 - INTERDICTION STRICTE de puces ("•", "- "), gras ("**"), tirets cadratins ("—") et phrases robotiques.
 - Dans la 1ère phrase, cite explicitement le poste et l'entreprise.
 - Extrais "recipientEmail" (si un email figure dans l'annonce), "recipientName" (prénom/nom du fondateur ou recruteur si mentionné), "noFormalCoverLetter" (true si l'offre déconseille une lettre formelle), et "requiredAttachments" (ex: ["CV PDF", "Relevé de notes (Transcript of records)"]).
